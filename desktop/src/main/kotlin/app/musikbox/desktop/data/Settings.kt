@@ -5,6 +5,7 @@ import app.musikbox.data.settings.Credentials
 import app.musikbox.desktop.AppPaths
 import app.musikbox.desktop.JsonFile
 import app.musikbox.lyrics.LyricsService
+import app.musikbox.radio.RadioFavorites
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,8 +32,10 @@ data class DesktopSettings(
     /** How the Home playlist list is ordered: a [app.musikbox.data.PlaylistSort] name. */
     val playlistSort: String = "Name",
     val playlistSortReversed: Boolean = false,
-    /** Favourite radio stations' ids, in the order they were added. */
+    /** Favourite radio stations' ids, in the order they were added (follows [radioPrefs]). */
     val radioFavorites: List<String> = emptyList(),
+    /** Favourite stations with when and their numbers for "radio 3"; synced (see RadioFavorites). */
+    val radioPrefs: Map<String, app.musikbox.sync.PrefRecord> = emptyMap(),
     /** The radio list last opened ([app.musikbox.radio.RadioCategory] key). */
     val radioCategory: String? = null,
     /** The radio country last opened, listed first; null: the computer's country. */
@@ -66,7 +69,13 @@ data class DesktopSettings(
 
 class SettingsRepo {
     private val store = JsonFile(AppPaths.settingsFile, DesktopSettings.serializer(), private = true)
-    private val _state = MutableStateFlow(store.load() ?: DesktopSettings())
+    private val _state = MutableStateFlow((store.load() ?: DesktopSettings()).let { s ->
+        // Older versions kept only the list: give it records (and numbers) once.
+        if (s.radioPrefs.isEmpty() && s.radioFavorites.isNotEmpty()) {
+            val r = RadioFavorites.fixed(RadioFavorites.fromList(s.radioFavorites), System.currentTimeMillis())
+            s.copy(radioPrefs = r, radioFavorites = RadioFavorites.list(r))
+        } else s
+    })
     val state: StateFlow<DesktopSettings> = _state.asStateFlow()
     val current: DesktopSettings get() = _state.value
 
@@ -74,6 +83,16 @@ class SettingsRepo {
         _state.update(transform)
         store.saveBlocking(_state.value)
     }
+
+    /** Change the favourite stations; numbers are fixed up and the list follows. */
+    fun updateRadio(block: (Map<String, app.musikbox.sync.PrefRecord>) -> Map<String, app.musikbox.sync.PrefRecord>) = update {
+        val r = RadioFavorites.fixed(block(it.radioPrefs), System.currentTimeMillis())
+        it.copy(radioPrefs = r, radioFavorites = RadioFavorites.list(r))
+    }
+
+    fun toggleRadioFavorite(id: String) = updateRadio { RadioFavorites.toggled(it, id, System.currentTimeMillis()) }
+
+    fun renumberRadio(id: String, n: Int) = updateRadio { RadioFavorites.renumbered(it, id, n, System.currentTimeMillis()) }
 
     fun signIn(c: Credentials) = update {
         it.copy(serverUrl = c.serverUrl, username = c.username, salt = c.salt, token = c.token)

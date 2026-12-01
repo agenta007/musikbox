@@ -104,7 +104,7 @@ fun PlayerBar(queueOpen: Boolean, onToggleQueue: () -> Unit) {
                     }
                     val settings by c.settings.state.collectAsState()
                     FavoriteButton(station.id in settings.radioFavorites, {
-                        c.settings.update { it.copy(radioFavorites = app.musikbox.radio.toggledFavorite(it.radioFavorites, station.id)) }
+                        c.settings.toggleRadioFavorite(station.id)
                     }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (song != null) {
                     CoverArt(

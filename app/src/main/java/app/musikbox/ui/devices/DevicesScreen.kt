@@ -213,7 +213,7 @@ private fun Card(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** Saved playlists / recents sync through the server too, so devices needn't ever meet on a network. */
+/** Saved playlists / recents sync through scout on the server too, so devices needn't ever meet on a network. */
 @Composable
 private fun ServerSyncRow() {
     val container = LocalAppContainer.current
@@ -224,11 +224,12 @@ private fun ServerSyncRow() {
         Icon(Icons.Rounded.CloudSync, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Through your server", style = MaterialTheme.typography.bodyLarge)
+            Text("Through scout on your server", style = MaterialTheme.typography.bodyLarge)
             Text(
                 when {
+                    cloud.needsScout -> "Off: set the scout address in Settings to sync from anywhere"
                     cloud.syncing -> "Syncing…"
-                    cloud.error != null -> "Couldn't reach the server — will retry"
+                    cloud.error != null -> "Couldn't sync — will retry (${cloud.error})"
                     cloud.lastSyncAt > 0 -> "Saved playlists & recents up to date · " + ago(now - cloud.lastSyncAt)
                     else -> "Waiting for the first sync"
                 },
@@ -236,7 +237,7 @@ private fun ServerSyncRow() {
                 color = if (cloud.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TextButton(onClick = { container.cloud.requestSync(0) }, enabled = !cloud.syncing) { Text("Sync") }
+        TextButton(onClick = { container.cloud.requestSync(0) }, enabled = !cloud.syncing && !cloud.needsScout) { Text("Sync") }
     }
 }
 

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -99,17 +100,17 @@ fun RecentPlaylistCard(
     }
 }
 
-/** How many times the playlist's songs were played, as a bare number; nothing before the first count. */
+/** How many times the playlist's songs were played: a small ▶ and the number; nothing before the first count. */
 @Composable
 fun PlayCount(item: PlaylistItem, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelMedium) {
     val text = item.playsText ?: return
-    Text(
-        text,
-        style = style.copy(fontFeatureSettings = "tnum"),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        modifier = modifier.clearAndSetSemantics { contentDescription = if (item.plays == 1L) "1 play" else "$text plays" },
-    )
+    Row(
+        modifier.clearAndSetSemantics { contentDescription = if (item.plays == 1L) "Played once" else "Played $text times" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(with(LocalDensity.current) { style.fontSize.toDp() + 5.dp }))
+        Text(text, style = style.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
 }
 
 /** Compact two-up tile for pinned favourites. */

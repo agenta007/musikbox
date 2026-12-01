@@ -3,7 +3,10 @@ package app.musikbox.desktop.player
 import app.musikbox.desktop.AppPaths
 import app.musikbox.desktop.data.Library
 import app.musikbox.desktop.data.SettingsRepo
+import app.musikbox.voice.VoiceCommand
 import app.musikbox.voice.VoiceCommands
+import app.musikbox.radio.RadioFavorites
+import app.musikbox.radio.RadioLibrary
 import app.musikbox.voice.VoiceModel
 import app.musikbox.voice.VoiceState
 import kotlinx.coroutines.CancellationException
@@ -38,6 +41,7 @@ class VoiceControl(
     private val settings: SettingsRepo,
     private val library: Library,
     private val player: Player,
+    private val radio: RadioLibrary,
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
 ) {
@@ -77,24 +81,25 @@ class VoiceControl(
     }
 
     private suspend fun recognise(model: Model, input: InputStream) {
-        var top = 0
+        var top = 0 to 0
         var rec: Recognizer? = null
         val buf = ByteArray(4_000) // 125 ms of 16 kHz mono 16-bit
         _state.value = VoiceState.Listening
         try {
             while (scope.isActive && job?.isActive == true) {
                 // Only the numbers in use are listened for: fewer look-alikes, fewer false alarms.
-                val wanted = (library.saved.value.mapNotNull { it.number }.maxOrNull() ?: 1)
+                val wanted = (library.saved.value.mapNotNull { it.number }.maxOrNull() ?: 1) to
+                    RadioFavorites.highest(settings.current.radioPrefs)
                 if (wanted != top || rec == null) {
                     rec?.close()
-                    rec = Recognizer(model, SAMPLE_RATE, VoiceCommands.grammar(wanted)).apply { setWords(true) }
+                    rec = Recognizer(model, SAMPLE_RATE, VoiceCommands.grammar(wanted.first, wanted.second)).apply { setWords(true) }
                     top = wanted
                 }
                 val n = input.read(buf)
                 if (n < 0) break
                 if (n == 0 || !rec.acceptWaveForm(buf, n)) continue
-                val number = VoiceCommands.parseResult(rec.result) ?: continue
-                heard(number)
+                val command = VoiceCommands.parseResult(rec.result) ?: continue
+                heard(command)
                 rec.reset()
             }
         } finally {
@@ -102,14 +107,48 @@ class VoiceControl(
         }
     }
 
-    private suspend fun heard(number: Int) {
-        val playlist = withContext(Dispatchers.Main) {
-            library.savedNumbered(number)?.also { player.playPlaylist(it.id) }
-        }
-        _state.value = VoiceState.Heard(number, playlist?.name)
+    private suspend fun heard(command: VoiceCommand) {
+        val message = withContext(Dispatchers.Main) { perform(command) }
+        _state.value = VoiceState.Heard(message)
         scope.launch {
             delay(5_000)
             if (_state.value is VoiceState.Heard) _state.value = VoiceState.Listening
+        }
+    }
+
+    /** Does what was said; returns what to show. */
+    private suspend fun perform(command: VoiceCommand): String = when (command) {
+        is VoiceCommand.PlayPlaylist -> library.savedNumbered(command.number)
+            ?.also { player.playPlaylist(it.id) }?.let { "Playing ${command.number} · ${it.name}" }
+            ?: "No saved playlist has number ${command.number}"
+        is VoiceCommand.PlayRadio -> {
+            val records = settings.current.radioPrefs
+            val id = RadioFavorites.numbered(records, command.number)
+            val catalog = id?.let { radio.await() }
+            val stations = catalog?.stationsFor(RadioFavorites.list(records)).orEmpty()
+            val index = stations.indexOfFirst { it.id == id }
+            if (index < 0) "No favourite station has number ${command.number}"
+            else {
+                player.playRadio("Favourites", "favorites", stations, index)
+                "Radio ${command.number} · ${stations[index].name}"
+            }
+        }
+        is VoiceCommand.Volume -> { player.setVolume(command.percent); "Volume ${command.percent}%" }
+        VoiceCommand.Stop -> { player.pause(); "Paused" }
+        VoiceCommand.Start -> { player.play(); "Playing" }
+        VoiceCommand.Loop -> {
+            val on = player.state.value.repeat != Repeat.All
+            player.setRepeat(if (on) Repeat.All else Repeat.Off)
+            if (on) "Looping the queue" else "Loop off"
+        }
+        VoiceCommand.Repeat -> {
+            val on = player.state.value.repeat != Repeat.One
+            player.setRepeat(if (on) Repeat.One else Repeat.Off)
+            if (on) "Repeating this song" else "Repeat off"
+        }
+        VoiceCommand.Shuffle -> {
+            player.toggleShuffle()
+            if (player.state.value.shuffle) "Shuffle on" else "Shuffle off"
         }
     }
 

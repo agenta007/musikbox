@@ -134,13 +134,7 @@ class RadioService(
         const val MAX_SONGS = 60
 
         /** "scout.example.com", "https://x/scout/" -> "https://x/scout/api/radio". Plain http for LAN addresses. */
-        fun scoutRadioUrl(raw: String): String? {
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return null
-            val withScheme = (if ("://" in trimmed) trimmed else "http://$trimmed").trimEnd('/')
-            val url = withScheme.toHttpUrlOrNull() ?: return null
-            return url.newBuilder().addPathSegments("api/radio").build().toString()
-        }
+        fun scoutRadioUrl(raw: String): String? = app.musikbox.sync.ScoutSyncStore.apiUrl(raw, "radio")
 
         /** Spotify's songs first, then similar songs not already there. */
         fun merge(first: List<SongDto>, more: List<SongDto>): List<SongDto> {

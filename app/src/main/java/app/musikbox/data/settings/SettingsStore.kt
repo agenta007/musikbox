@@ -43,6 +43,8 @@ data class AppSettings(
     val playlistSortReversed: Boolean = false,
     /** Favourite radio stations' ids, in the order they were added. */
     val radioFavorites: List<String> = emptyList(),
+    /** Favourite stations with when and their numbers for "radio 3"; synced (see RadioFavorites). */
+    val radioPrefs: Map<String, app.musikbox.sync.PrefRecord> = emptyMap(),
     /** The radio list last opened ([app.musikbox.radio.RadioCategory] key). */
     val radioCategory: String? = null,
     /** The radio country last opened, listed first; null: the device's country. */
@@ -84,6 +86,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val playlistSort = stringPreferencesKey("playlist_sort")
         val playlistSortReversed = booleanPreferencesKey("playlist_sort_reversed")
         val radioFavorites = stringPreferencesKey("radio_favorites")
+        val radioPrefs = stringPreferencesKey("radio_prefs")
         val radioCategory = stringPreferencesKey("radio_category")
         val radioCountry = stringPreferencesKey("radio_country")
         val pureBlack = booleanPreferencesKey("pure_black")
@@ -133,6 +136,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             playlistSort = PlaylistSort.parse(this[Keys.playlistSort]),
             playlistSortReversed = this[Keys.playlistSortReversed] ?: false,
             radioFavorites = this[Keys.radioFavorites]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
+            radioPrefs = this[Keys.radioPrefs]?.let { runCatching { radioJson.decodeFromString(radioPrefsSerializer, it) }.getOrNull() }.orEmpty(),
             radioCategory = this[Keys.radioCategory],
             radioCountry = this[Keys.radioCountry],
             pureBlack = this[Keys.pureBlack] ?: false,
@@ -176,7 +180,21 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     suspend fun setLyricsOnline(v: Boolean) = context.settingsDataStore.edit { it[Keys.lyricsOnline] = v }
     suspend fun setLyricsServer(v: String) = context.settingsDataStore.edit { it[Keys.lyricsServer] = v.trim() }
     suspend fun setScoutUrl(v: String) = context.settingsDataStore.edit { it[Keys.scoutUrl] = v.trim() }
-    suspend fun setRadioFavorites(ids: List<String>) = context.settingsDataStore.edit { it[Keys.radioFavorites] = ids.joinToString("\n") }
+    /** Change the favourite stations; numbers are fixed up and the list follows. */
+    suspend fun updateRadio(block: (Map<String, app.musikbox.sync.PrefRecord>) -> Map<String, app.musikbox.sync.PrefRecord>) =
+        context.settingsDataStore.edit { prefs ->
+            val now = System.currentTimeMillis()
+            val current = prefs[Keys.radioPrefs]?.let { runCatching { radioJson.decodeFromString(radioPrefsSerializer, it) }.getOrNull() }
+                // Older versions kept only the list: give it records (and numbers) once.
+                ?: app.musikbox.radio.RadioFavorites.fromList(prefs[Keys.radioFavorites]?.split('\n')?.filter { it.isNotBlank() }.orEmpty())
+            val next = app.musikbox.radio.RadioFavorites.fixed(block(current), now)
+            prefs[Keys.radioPrefs] = radioJson.encodeToString(radioPrefsSerializer, next)
+            prefs[Keys.radioFavorites] = app.musikbox.radio.RadioFavorites.list(next).joinToString("\n")
+        }
+
+    suspend fun toggleRadioFavorite(id: String) = updateRadio { app.musikbox.radio.RadioFavorites.toggled(it, id, System.currentTimeMillis()) }
+
+    suspend fun renumberRadio(id: String, n: Int) = updateRadio { app.musikbox.radio.RadioFavorites.renumbered(it, id, n, System.currentTimeMillis()) }
     suspend fun setRadioCategory(key: String) = context.settingsDataStore.edit {
         it[Keys.radioCategory] = key
         if (key.startsWith("country:")) it[Keys.radioCountry] = key.removePrefix("country:")
@@ -195,3 +213,8 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
 }
 
 val AppSettings.downloadRules get() = app.musikbox.data.DownloadRules(all = autoDownloadAll, saved = autoDownloadSaved, liked = autoDownloadLiked)
+
+private val radioJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+private val radioPrefsSerializer = kotlinx.serialization.builtins.MapSerializer(
+    kotlinx.serialization.serializer<String>(), app.musikbox.sync.PrefRecord.serializer(),
+)

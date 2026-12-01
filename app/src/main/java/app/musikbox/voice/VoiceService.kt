@@ -11,6 +11,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
+import androidx.media3.common.Player
+import app.musikbox.playback.RadioSession
+import app.musikbox.radio.RadioFavorites
+import app.musikbox.ui.radio.subtitle
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.IBinder
@@ -139,23 +144,23 @@ class VoiceService : Service() {
         // Only the numbers in use are listened for: fewer look-alikes, fewer false alarms.
         val highest = container.library.saved.map { s -> s.mapNotNull { it.number }.maxOrNull() ?: 1 }
             .stateIn(scope, SharingStarted.Eagerly, 1)
-        var top = 0
+        var top = 0 to 0
         var rec: Recognizer? = null
         try {
             record.startRecording()
             set(VoiceState.Listening)
             while (scope.isActive) {
-                val wanted = highest.value
+                val wanted = highest.value to RadioFavorites.highest(container.settings.current.radioPrefs)
                 if (wanted != top || rec == null) {
                     rec?.close()
-                    rec = Recognizer(model, SAMPLE_RATE.toFloat(), VoiceCommands.grammar(wanted)).apply { setWords(true) }
+                    rec = Recognizer(model, SAMPLE_RATE.toFloat(), VoiceCommands.grammar(wanted.first, wanted.second)).apply { setWords(true) }
                     top = wanted
                 }
                 val n = record.read(buf, 0, buf.size)
                 if (n < 0) throw IllegalStateException("The microphone stopped (error $n)")
                 if (n == 0 || !rec.acceptWaveForm(buf, n)) continue
-                val number = VoiceCommands.parseResult(rec.result) ?: continue
-                heard(number)
+                val command = VoiceCommands.parseResult(rec.result) ?: continue
+                heard(command)
                 rec.reset()
             }
         } finally {
@@ -165,13 +170,57 @@ class VoiceService : Service() {
         }
     }
 
-    private suspend fun heard(number: Int) {
-        val playlist = container.library.savedNumbered(number)
-        withContext(Dispatchers.Main) { playlist?.let { container.player.playPlaylist(it.id) } }
-        set(VoiceState.Heard(number, playlist?.name))
+    private suspend fun heard(command: VoiceCommand) {
+        set(VoiceState.Heard(perform(command)))
         scope.launch {
             delay(5_000)
             if (voice._state.value is VoiceState.Heard) set(VoiceState.Listening)
+        }
+    }
+
+    /** Does what was said; returns what to show. The media controller is used on the main thread. */
+    private suspend fun perform(command: VoiceCommand): String {
+        val player = container.player
+        return when (command) {
+            is VoiceCommand.PlayPlaylist -> {
+                val playlist = container.library.savedNumbered(command.number)
+                    ?: return "No saved playlist has number ${command.number}"
+                withContext(Dispatchers.Main) { player.playPlaylist(playlist.id) }
+                "Playing ${command.number} · ${playlist.name}"
+            }
+            is VoiceCommand.PlayRadio -> {
+                val records = container.settings.current.radioPrefs
+                val id = RadioFavorites.numbered(records, command.number) ?: return "No favourite station has number ${command.number}"
+                val catalog = container.radioStations.await()
+                val stations = catalog.stationsFor(RadioFavorites.list(records))
+                val index = stations.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return "Station ${command.number} isn't in the list any more"
+                withContext(Dispatchers.Main) { player.playRadio(RadioSession("Favourites", "favorites", stations), index) { catalog.subtitle(it) } }
+                "Radio ${command.number} · ${stations[index].name}"
+            }
+            is VoiceCommand.Volume -> {
+                // The phone's media volume, like its volume buttons.
+                val audio = getSystemService(AudioManager::class.java)
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (command.percent * max + 50) / 100, 0)
+                "Volume ${command.percent}%"
+            }
+            VoiceCommand.Stop -> { withContext(Dispatchers.Main) { player.pause() }; "Paused" }
+            VoiceCommand.Start -> { withContext(Dispatchers.Main) { player.play() }; "Playing" }
+            VoiceCommand.Loop -> {
+                val on = player.state.value.repeatMode != Player.REPEAT_MODE_ALL
+                withContext(Dispatchers.Main) { player.setRepeatMode(if (on) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF) }
+                if (on) "Looping the queue" else "Loop off"
+            }
+            VoiceCommand.Repeat -> {
+                val on = player.state.value.repeatMode != Player.REPEAT_MODE_ONE
+                withContext(Dispatchers.Main) { player.setRepeatMode(if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF) }
+                if (on) "Repeating this song" else "Repeat off"
+            }
+            VoiceCommand.Shuffle -> {
+                val on = !player.state.value.shuffle
+                withContext(Dispatchers.Main) { player.setShuffle(on) }
+                if (on) "Shuffle on" else "Shuffle off"
+            }
         }
     }
 

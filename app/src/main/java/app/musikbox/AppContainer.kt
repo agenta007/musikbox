@@ -143,7 +143,14 @@ class AppContainer(context: Context) {
     /** Devices following this one: the same music, kept in step. */
     val group = PlaybackGroup(sync.sender, scope)
     /** Saved playlists / recents / download list through the server's private `.musikbox` playlist. */
-    val cloud: CloudSync = CloudSync(api, syncHost, scope, { settings.current.credentials?.username }, onKeyChanged = { sync.syncNow() }, mixGenres = dailyMixes)
+    val cloud: CloudSync = CloudSync(
+        api, syncHost, scope, { settings.current.credentials?.username }, onKeyChanged = { sync.syncNow() }, mixGenres = dailyMixes,
+        store = {
+            val creds = settings.current.credentials
+            val url = app.musikbox.sync.ScoutSyncStore.apiUrl(settings.current.scoutUrl, "sync")
+            if (creds != null && url != null) app.musikbox.sync.ScoutSyncStore(okHttp, url, creds) else null
+        },
+    )
     private val multicastLock = syncHost.multicastLock()
     private var likedLoop: Job? = null
 
@@ -191,6 +198,17 @@ class AppContainer(context: Context) {
         feedGroup()
         scope.launch {
             settings.settings.map { it.wifiOnlyDownloads }.distinctUntilChanged().collect(offline::setWifiOnly)
+        }
+        // Favourite stations sync through scout too; older versions' plain list gets records once.
+        scope.launch {
+            if (settings.current.radioPrefs.isEmpty() && settings.current.radioFavorites.isNotEmpty()) settings.updateRadio { it }
+            settings.settings.map { it.radioPrefs }.distinctUntilChanged().drop(1).collect { cloud.requestSync() }
+        }
+        // Sync goes through scout: a new scout address syncs straight away.
+        scope.launch {
+            settings.settings.map { it.scoutUrl.trim() }.distinctUntilChanged().drop(1).collect {
+                if (settings.current.syncEnabled) cloud.requestSync(0)
+            }
         }
         if (settings.current.syncEnabled) startSync()
         offline.onSongsQueued = { songs -> scope.launch { songs.forEach { lyrics.prefetch(it.lyricsQuery()) } } }

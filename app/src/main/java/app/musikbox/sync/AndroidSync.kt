@@ -46,6 +46,8 @@ class AndroidSyncHost(
 
     override suspend fun localPrefs(): Map<String, PrefRecord> = library.syncRecords()
     override suspend fun applyPrefs(changes: Map<String, PrefRecord>) = library.applySyncedPrefs(changes)
+    override suspend fun localRadio(): Map<String, PrefRecord> = settings.current.radioPrefs
+    override suspend fun applyRadio(changes: Map<String, PrefRecord>) { settings.updateRadio { it + changes } }
 
     override suspend fun nowPlaying(): NowPlayingInfo? = withContext(Dispatchers.Main) {
         val (songs, index, position) = player.snapshot() ?: return@withContext null

@@ -62,7 +62,6 @@ import app.musikbox.radio.RadioCatalog
 import app.musikbox.radio.RadioCategory
 import app.musikbox.radio.RadioStation
 import app.musikbox.radio.stationCount
-import app.musikbox.radio.toggledFavorite
 import app.musikbox.ui.LocalAppContainer
 import app.musikbox.ui.LocalBottomInset
 import app.musikbox.ui.components.placeholderBrush
@@ -97,7 +96,7 @@ fun RadioScreen(onBack: () -> Unit, onOpenCategory: (String) -> Unit, onOpenPlay
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val play = rememberRadioPlayer(onOpenPlayer)
-    val toggle: (String) -> Unit = { id -> container.scope.launch { container.settings.setRadioFavorites(toggledFavorite(container.settings.current.radioFavorites, id)) } }
+    val toggle: (String) -> Unit = { id -> container.scope.launch { container.settings.toggleRadioFavorite(id) } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -293,7 +292,7 @@ fun RadioListScreen(categoryKey: String, onBack: () -> Unit, onOpenPlayer: () ->
                     player.radioId == s.id, player.isPlaying,
                     onClick = { play(cat, title, categoryKey, stations, i) },
                     onToggleFavorite = {
-                        container.scope.launch { container.settings.setRadioFavorites(toggledFavorite(container.settings.current.radioFavorites, s.id)) }
+                        container.scope.launch { container.settings.toggleRadioFavorite(s.id) }
                     },
                 )
             }

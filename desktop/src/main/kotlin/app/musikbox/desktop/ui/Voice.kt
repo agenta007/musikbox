@@ -108,33 +108,38 @@ fun NumberBadge(n: Int, modifier: Modifier = Modifier, size: Dp = 22.dp) {
     }
 }
 
-/**
- * Give a saved playlist another number. When another playlist has that number, asks first,
- * naming both, then swaps: that playlist takes this one's old number.
- */
+/** Give a saved playlist another number; see [NumberDialog]. */
 @Composable
 fun RenumberDialog(p: PlaylistItem, onDismiss: () -> Unit) {
     val c = LocalContainer.current
     val saved by c.library.saved.collectAsState()
-    // Starts selected, so typing replaces the current number.
-    var field by remember { p.number?.toString().orEmpty().let { mutableStateOf(TextFieldValue(it, TextRange(0, it.length))) } }
-    val n = field.text.toIntOrNull()?.takeIf { it in 1..PlaylistNumbers.MAX }
-    val holder = n?.let { want -> saved.firstOrNull { it.number == want && it.id != p.id } }
-    var confirmSwap by remember { mutableStateOf<PlaylistItem?>(null) }
-    val old = p.number
+    NumberDialog(p.name, p.number, { n -> saved.firstOrNull { it.number == n && it.id != p.id }?.name }, "play", onDismiss) { c.library.renumber(p.id, it) }
+}
 
-    fun save(number: Int) { c.library.renumber(p.id, number); onDismiss() }
+/**
+ * Pick the number of a saved playlist or favourite station ([word]: "play" or "radio"). When
+ * another one has that number, asks first, naming both, then swaps: it takes [name]'s old number.
+ */
+@Composable
+fun NumberDialog(name: String, current: Int?, holderOf: (Int) -> String?, word: String, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    // Starts selected, so typing replaces the current number.
+    var field by remember { current?.toString().orEmpty().let { mutableStateOf(TextFieldValue(it, TextRange(0, it.length))) } }
+    val n = field.text.toIntOrNull()?.takeIf { it in 1..PlaylistNumbers.MAX }
+    val holder = n?.let(holderOf)
+    var confirmSwap by remember { mutableStateOf<String?>(null) }
+
+    fun save(number: Int) { onSave(number); onDismiss() }
 
     confirmSwap?.let { other ->
         AlertDialog(
             onDismissRequest = { confirmSwap = null },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Swap numbers?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Number $n already belongs to ${other.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SwapLine(p.name, old, n!!)
-                    SwapLine(other.name, n, old)
+                    Text("Number $n already belongs to $other.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SwapLine(name, current, n!!)
+                    SwapLine(other, n, current)
                 }
             },
             confirmButton = { TextButton(onClick = { save(n!!) }) { Text("Swap") } },
@@ -148,10 +153,10 @@ fun RenumberDialog(p: PlaylistItem, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Number for ${p.name}") },
+        title = { Text("Number for $name") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Say \"play ${n ?: old ?: 1}\" to play it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Say \"$word ${n ?: current ?: 1}\" to play it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = field, onValueChange = { v -> field = v.copy(text = v.text.filter(Char::isDigit).take(2)) }, singleLine = true,
                     label = { Text("Number, 1–${PlaylistNumbers.MAX}") },
@@ -159,7 +164,7 @@ fun RenumberDialog(p: PlaylistItem, onDismiss: () -> Unit) {
                     modifier = Modifier.focusRequester(focus),
                 )
                 if (holder != null) Text(
-                    "Number $n belongs to ${holder.name}.",
+                    "Number $n belongs to $holder.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -169,7 +174,7 @@ fun RenumberDialog(p: PlaylistItem, onDismiss: () -> Unit) {
                 onClick = {
                     when {
                         n == null -> Unit
-                        n == old -> onDismiss()
+                        n == current -> onDismiss()
                         holder != null -> confirmSwap = holder
                         else -> save(n)
                     }

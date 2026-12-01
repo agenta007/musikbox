@@ -170,6 +170,7 @@ fun PlaylistScreen(playlistId: String, onBack: () -> Unit) {
                                     item?.playlist?.owner,
                                     item?.playlist?.songCount?.let(::songsLabel),
                                     item?.playlist?.durationSec?.takeIf { it > 0 }?.let(::formatLongDuration),
+                                    item?.let { app.musikbox.data.playCountLabel(it.playlist.serverPlays, it.localPlays) },
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

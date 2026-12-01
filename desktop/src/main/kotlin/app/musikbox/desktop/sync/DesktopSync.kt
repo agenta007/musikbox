@@ -58,6 +58,12 @@ class DesktopSyncHost(
         library.applySyncedPrefs(changes)
     }
 
+    override suspend fun localRadio(): Map<String, PrefRecord> = settings.current.radioPrefs
+
+    override suspend fun applyRadio(changes: Map<String, PrefRecord>) = withContext(Dispatchers.Main) {
+        settings.updateRadio { it + changes }
+    }
+
     override suspend fun nowPlaying(): NowPlayingInfo? = withContext(Dispatchers.Main) {
         val s = player.state.value
         if (s.current == null || s.queue.isEmpty()) return@withContext null

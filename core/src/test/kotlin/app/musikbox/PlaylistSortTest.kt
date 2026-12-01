@@ -80,6 +80,13 @@ class PlaylistSortTest {
         assertEquals(listOf("Sleep", "Abba", "Gym", "Car"), names(true))
     }
 
+    @Test fun headerLabel() {
+        assertEquals("Played 1,234 times", app.musikbox.data.playCountLabel(1_230, 4))
+        assertEquals("Played once", app.musikbox.data.playCountLabel(0, 1))
+        assertEquals("Not played yet", app.musikbox.data.playCountLabel(0, 0))
+        assertEquals(null, app.musikbox.data.playCountLabel(null, 0))
+    }
+
     @Test fun playCountLabel() {
         assertEquals(null, playCountText(serverPlays = null, localPlays = 0)) // not counted yet
         assertEquals("0", playCountText(serverPlays = 0, localPlays = 0))

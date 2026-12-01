@@ -128,13 +128,14 @@ fun SettingsScreen() {
                 if (showEq) EqualizerDialog { showEq = false }
             }
 
-            item { Section("Radio") }
+            item { Section("Scout") }
             item {
                 var url by remember(settings.scoutUrl) { mutableStateOf(settings.scoutUrl) }
                 SettingRow(
                     "Scout address",
-                    "Start radio plays Spotify's radio for a song, with the songs your library has, when scout runs on your server. " +
-                        "Scout checks your Navidrome login and doesn't keep it. Empty: similar songs from your server.",
+                    "Scout on your server keeps your devices in step (saved playlists, their numbers, plays) and plays Spotify's radio " +
+                        "for a song with the songs your library has. It checks your Navidrome login and doesn't keep it. " +
+                        "Empty: devices sync only on the same network, and radios are similar songs from your server.",
                 ) {
                     OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { Text("https://music.example.com/scout") }, modifier = Modifier.width(280.dp))
                     TextButton(

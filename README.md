@@ -46,7 +46,7 @@ Navidrome provides the raw material but has no recommender of its own: play coun
 - **Taste profile**: artist and genre affinity from your most-played and recently played albums, plus your stars.
 - **Daily mixes**: pick up to 5 genres and get a mix for each one, new every day. Each mix is mostly songs you like, with some you haven't heard, and no song appears in two mixes. Until you pick, they use your top genres. Your pick follows you across devices. Mixes need songs with genre tags.
 - **Discover Mix**: only songs you've **never played**, at most 2 per artist and album, with no artist twice in a row. You can play it, shuffle it, or save it as a playlist.
-- **Song radio**: *Start radio* in any song's menu, the radio button in Now Playing (Android) or the player bar (desktop) plays the song, then songs like it. With [scout](#scout-find-new-music-for-your-server) on your server and its address in *Settings → Radio*, that's Spotify's radio for the song: the songs of it your library has, in Spotify's order, followed by your server's similar songs if fewer than 10 are there. Without scout, or when it can't help, it's your server's similar songs. From Now Playing, the song carries on where it is.
+- **Song radio**: *Start radio* in any song's menu, the radio button in Now Playing (Android) or the player bar (desktop) plays the song, then songs like it. With [scout](#scout-find-new-music-for-your-server) on your server and its address in *Settings → Scout*, that's Spotify's radio for the song: the songs of it your library has, in Spotify's order, followed by your server's similar songs if fewer than 10 are there. Without scout, or when it can't help, it's your server's similar songs. From Now Playing, the song carries on where it is.
 - **Sections**: *Sounds like your favourites* · *More from artists you love* · *Unplayed ⟨genre⟩* · *New in your library* · *Rediscover* (loved, but not played in 60+ days) · *Outside your comfort zone*.
 
 ### Internet radio
@@ -64,7 +64,8 @@ Navidrome provides the raw material but has no recommender of its own: play coun
 - **Cached on the device.** Lyrics, including "none found", are cached, so each song is looked up once. Songs you download get their lyrics fetched too, for offline use. Songs with no lyrics are checked again after a day.
 
 ### Sync between devices
-- **Through your server, automatically.** Saved playlists, recently played and the device key are stored as JSON in one **private, empty playlist named `.musikbox`**, because Subsonic has nowhere else to keep them. Every app merges with it on start, when it comes back to the foreground, every 2 minutes and shortly after any change. musikbox hides this playlist. Navidrome's web UI and other Subsonic apps show it, but only to you.
+- **Through scout on your server, automatically.** Saved playlists and favourite radio stations with their numbers, recently played, the daily-mix genres and the device key are kept by [scout](#scout-find-new-music-for-your-server) on your server, as one JSON document per Navidrome user. Set *Settings → Scout → Scout address* on each device. Every app merges with it on start, when it comes back to the foreground, every 2 minutes and shortly after any change. Scout checks your Navidrome login and keeps each user's document apart. When two devices save at the same moment, scout refuses the second save and that app merges and saves again, so nothing is lost. Without a scout address, devices sync only on the same network (below).
+- **Moving from the `.musikbox` playlist.** Older versions stored this in a private, empty playlist named `.musikbox`, inside the request address, which reverse proxies refuse once it grows (HTTP 414). The first sync through scout reads that playlist once and carries everything over. musikbox never writes to it again and still hides it; you can delete it in Navidrome.
 - **On the local network or a VPN.** Each app runs a small sync server on TCP **24533** and finds other devices by UDP broadcast on **24534**. You can also add devices by IP. This adds **Continue here**, which takes over another device's queue at its exact position.
 - **Play on other devices.** A devices button (Now Playing on Android, the player bar on desktop) lists your devices on the network and what each is playing. From it you can:
   - pause, play or skip any of them;
@@ -83,7 +84,14 @@ Navidrome provides the raw material but has no recommender of its own: play coun
 - **Equalizer**: 10 bands from 31 Hz to 16 kHz, ±12 dB, with presets (Bass boost, Vocal, Rock, Small speakers and more). It's the same in both apps and changes the sound as you drag. It lowers the overall level by the biggest boost, so boosted bands don't distort. Each device keeps its own setting, because the right sound depends on its speakers or headphones. Open it from Now Playing or Settings on Android, and from the player bar or Settings on desktop.
 - **Visualizer** in Now Playing, in the style of Feishin and audioMotion: a log-spaced 32 Hz – 16 kHz spectrum with peak caps, colored from the cover art. Styles are **Bars**, **Mirror** and **Radial**. On Android it reads the audio ExoPlayer is already playing, so it needs no microphone permission.
 - **Data for nerds**: everything about the audio that is playing, refreshed every second. It shows the file on the server (format, sample rate, bit depth, channels, bitrate, size, ReplayGain, path), how it gets to you (download, cache or stream, original or transcoded, buffer, connection speed), what the decoder makes of it, and what goes to the sound system (device, output sample rate and format, resampling, buffer, volume, equalizer). It works for radio stations too, and Copy all puts it on the clipboard. Open it from the chart icon in Now Playing or the radio tuner on Android, and in the player bar on desktop.
-- **Voice commands**: say "play 3" to play saved playlist number 3. Every saved playlist gets a number, shown on its cover. A newly saved playlist takes the lowest free number, and the numbers sync between your devices. To change one, use **Change number** in the playlist's menu. If another playlist already has that number, musikbox names it and asks before swapping the two numbers. Turn it on with the **Voice commands** switch at the top of Home. Speech is recognised offline on your phone or computer by [Vosk](https://alphacephei.com/vosk/), and only "play" followed by a number is understood, so nothing you say is stored or sent anywhere. The first time you turn it on, the app downloads the English speech model once (about 40 MB) from alphacephei.com. While it's on, Android shows a notification and the microphone indicator, and listening uses some battery.
+- **Voice commands**: turn on the **Voice commands** switch at the top of Home, then say:
+  - **"play 3"**: saved playlist number 3. Every saved playlist gets a number, shown on its cover.
+  - **"radio 2"**: favourite station number 2. Favourite stations get numbers the same way, shown on their logos.
+  - **"stop"** and **"start"**: pause and carry on.
+  - **"volume 40"**: 0 to 100 percent. On Android this is the phone's media volume.
+  - **"loop"** (the whole queue), **"repeat"** (this song) and **"shuffle"**. Say it again to turn it off.
+
+  A command counts only on its own, after a short pause, so "don't stop me now" in a song or "let's play some music" in a conversation doesn't trigger anything. A newly saved playlist or station takes the lowest free number, and the numbers sync between your devices. To change one, use **Change number** in a playlist's menu, or click (Android: tap or long-press) a station's number. If another one already has that number, musikbox names it and asks before swapping the two. Speech is recognised offline on your phone or computer by [Vosk](https://alphacephei.com/vosk/), and only these commands are understood, so nothing you say is stored or sent anywhere. The first time you turn it on, the app downloads the English speech model once (about 40 MB) from alphacephei.com. While it's on, Android shows a notification and the microphone indicator, and listening uses some battery.
 
 ### Editing
 - Create, rename and delete playlists, add songs or whole playlists to a playlist, and remove tracks.
@@ -93,7 +101,7 @@ Navidrome provides the raw material but has no recommender of its own: play coun
 ## Privacy
 
 - **The password is never stored.** musikbox keeps only the Subsonic salted token, `md5(password + salt)`. On the desktop, `settings.json` is created with mode 0600.
-- **No analytics, no trackers, no third-party services by default.** musikbox only talks to your own server and, if you use LAN sync, to your own devices. Internet radio connects straight to the station you pick (its logo comes from its own website). The one optional exception is the LRCLIB lyrics fallback, which is off until you enable it and can point at your own instance. With a scout address set, *Start radio* sends the song's artist, title and length to your own scout, signed with your Subsonic token. Scout then asks Spotify from the server, not from your device.
+- **No analytics, no trackers, no third-party services by default.** musikbox only talks to your own server and, if you use LAN sync, to your own devices. Internet radio connects straight to the station you pick (its logo comes from its own website). The one optional exception is the LRCLIB lyrics fallback, which is off until you enable it and can point at your own instance. With a scout address set, *Start radio* sends the song's artist, title and length to your own scout, signed with your Subsonic token. Scout then asks Spotify from the server, not from your device. Device sync goes to your own scout too.
 - Plain HTTP is allowed because many servers live on a LAN. If you type a server address without a scheme, musikbox tries HTTPS first.
 
 ## Install
@@ -360,7 +368,7 @@ Two scripts can write the playlists in other ways. Both have the maintainer's mu
 
 ## Scout: find new music for your server
 
-Scout is an optional daemon for the machine running Navidrome. It's a separate project, kept in its own repository. It treats every artist on your server as followed, watches for their new releases, and suggests similar artists. A Navidrome admin approves each one on a web page, and scout then fetches the album from YouTube, tags it, adds it to your music folder and has Navidrome rescan. It also serves Spotify song radios to musikbox's *Start radio*, using a Firefox login on the server, so no Spotify account is needed in the apps.
+Scout is an optional daemon for the machine running Navidrome. It's a separate project, kept in its own repository. It treats every artist on your server as followed, watches for their new releases, and suggests similar artists. A Navidrome admin approves each one on a web page, and scout then fetches the album from YouTube, tags it, adds it to your music folder and has Navidrome rescan. It also serves Spotify song radios to musikbox's *Start radio*, using a Firefox login on the server, so no Spotify account is needed in the apps, and it keeps your devices in sync.
 
 ## Building
 
@@ -420,7 +428,7 @@ core/      pure JVM, shared by both apps
            data/remote   Subsonic client and DTOs, sign-in (HTTPS→HTTP fallback), token credentials
            data          liked / saved / download-rule logic
            discover/     taste profile and Discover sections
-           sync/         CloudSync (.musikbox playlist) and SyncEngine (LAN HTTP + UDP discovery)
+           sync/         CloudSync (through scout's /api/sync) and SyncEngine (LAN HTTP + UDP discovery)
            visualizer/   FFT spectrum analyzer
 app/       Android: Room cache, DataStore settings, Media3 playback and downloads, WorkManager, Compose UI
 desktop/   Linux: JSON store, mpv player, MPRIS (dbus-java), Compose Desktop UI

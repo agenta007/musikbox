@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -334,14 +335,27 @@ fun PlaylistCard(
     }
 }
 
-/** How many times the playlist's songs were played, as a bare number; nothing before the first count. */
+/** How many times the playlist's songs were played: a small ▶ and the number; nothing before the first count. */
 @Composable
 fun PlayCount(p: PlaylistItem, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelMedium) {
     val text = p.playsText ?: return
-    Text(
-        text, style = style.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-        modifier = modifier.clearAndSetSemantics { contentDescription = if (p.plays == 1L) "1 play" else "$text plays" },
-    )
+    androidx.compose.foundation.TooltipArea(
+        tooltip = {
+            Text(
+                if (p.plays == 1L) "Played once" else "Played $text times", style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        },
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier.clearAndSetSemantics { contentDescription = if (p.plays == 1L) "Played once" else "Played $text times" },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(with(LocalDensity.current) { style.fontSize.toDp() + 5.dp }))
+            Text(text, style = style.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
 }
 
 @Composable

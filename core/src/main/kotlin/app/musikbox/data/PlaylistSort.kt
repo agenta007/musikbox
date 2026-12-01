@@ -109,6 +109,16 @@ private class Descending<V : Comparable<V>>(val value: V) : Comparable<Descendin
  */
 fun playlistPlays(serverPlays: Long?, localPlays: Int): Long = (serverPlays ?: 0L) + localPlays
 
+/** For a playlist's header: "Played 47 times", "Played once", "Not played yet"; null while not counted yet. */
+fun playCountLabel(serverPlays: Long?, localPlays: Int): String? {
+    if (serverPlays == null && localPlays == 0) return null
+    return when (val n = playlistPlays(serverPlays, localPlays)) {
+        0L -> "Not played yet"
+        1L -> "Played once"
+        else -> String.format(java.util.Locale.ROOT, "Played %,d times", n)
+    }
+}
+
 /** The play count shown beside a playlist ("1,234"), or null while no sync has counted it yet. */
 fun playCountText(serverPlays: Long?, localPlays: Int): String? =
     if (serverPlays == null && localPlays == 0) null

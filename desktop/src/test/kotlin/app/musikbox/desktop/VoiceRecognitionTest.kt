@@ -23,7 +23,7 @@ class VoiceRecognitionTest {
         Model(model!!.path).use { m ->
             File(samples, "list.txt").readLines().filter { it.isNotBlank() }.forEach { line ->
                 val (n, voice, text) = line.split('|')
-                Recognizer(m, 16_000f, VoiceCommands.grammar(25)).use { rec ->
+                Recognizer(m, 16_000f, VoiceCommands.grammar(25, 5)).use { rec ->
                     rec.setWords(true)
                     val results = mutableListOf<String>()
                     File(samples, "t$n.raw").inputStream().use { inp ->

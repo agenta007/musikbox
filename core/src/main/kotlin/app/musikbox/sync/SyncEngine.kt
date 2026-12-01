@@ -49,6 +49,9 @@ interface SyncHost {
     fun manualPeers(): List<String>
     suspend fun localPrefs(): Map<String, PrefRecord>
     suspend fun applyPrefs(changes: Map<String, PrefRecord>)
+    /** Favourite radio stations, by station id (synced through scout only). */
+    suspend fun localRadio(): Map<String, PrefRecord> = emptyMap()
+    suspend fun applyRadio(changes: Map<String, PrefRecord>) {}
     suspend fun nowPlaying(): NowPlayingInfo?
     suspend fun pausePlayback()
     /** Do what another device's remote control asked: play, pause, skip, seek or play a queue. */

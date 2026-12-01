@@ -19,8 +19,8 @@ sealed interface VoiceState {
     data class Downloading(val fraction: Float?) : VoiceState
     data object Starting : VoiceState
     data object Listening : VoiceState
-    /** Just heard "play [number]". */
-    data class Heard(val number: Int, val playlist: String?) : VoiceState
+    /** Just did what was said: "Playing 3 · Gym", "Volume 40%", "Shuffle on"… */
+    data class Heard(val message: String) : VoiceState
     data class Failed(val message: String) : VoiceState
 }
 
@@ -30,8 +30,8 @@ fun VoiceState.label(): String? = when (this) {
     VoiceState.NeedsMicrophone -> "Needs microphone access"
     is VoiceState.Downloading -> "Downloading speech model" + (fraction?.let { " ${(it * 100).toInt()}%" } ?: "…")
     VoiceState.Starting -> "Starting…"
-    VoiceState.Listening -> "Listening · say \"play 1\""
-    is VoiceState.Heard -> if (playlist != null) "Playing $number · $playlist" else "No saved playlist has number $number"
+    VoiceState.Listening -> "Listening · say \"play 1\", \"stop\", \"volume 50\"…"
+    is VoiceState.Heard -> message
     is VoiceState.Failed -> message
 }
 

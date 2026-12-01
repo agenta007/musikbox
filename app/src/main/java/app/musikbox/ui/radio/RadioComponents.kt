@@ -35,6 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.combinedClickable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.musikbox.ui.components.NumberDialog
+import app.musikbox.ui.components.NumberBadge
+import app.musikbox.radio.RadioFavorites
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -251,8 +258,26 @@ fun StationRow(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
+    // A favourite's number for "radio 3": tap it, or long-press the row, to change it.
+    val container = LocalAppContainer.current
+    val settings by container.settings.settings.collectAsStateWithLifecycle()
+    val number = RadioFavorites.number(settings.radioPrefs, station.id)
+    var renumbering by remember { mutableStateOf(false) }
+    if (renumbering) {
+        NumberDialog(
+            station.name, number,
+            holderOf = { n ->
+                RadioFavorites.numbered(settings.radioPrefs, n)?.takeIf { it != station.id }?.let { id ->
+                    container.radioStations.catalog.value?.stationsFor(listOf(id))?.firstOrNull()?.name ?: id
+                }
+            },
+            word = "radio", onDismiss = { renumbering = false },
+        ) { n -> container.scope.launch { container.settings.renumberRadio(station.id, n) } }
+    }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = if (number != null) ({ renumbering = true }) else null)
+            .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
@@ -261,6 +286,7 @@ fun StationRow(
                 Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.55f)),
                 contentAlignment = Alignment.Center,
             ) { EqualizerBars(playing, Modifier.size(22.dp)) }
+            number?.let { NumberBadge(it, Modifier.align(Alignment.TopStart).offset((-4).dp, (-4).dp).clickable { renumbering = true }, size = 18.dp) }
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

@@ -10,6 +10,8 @@ import app.musikbox.discover.DiscoverModel
 import app.musikbox.sync.PlaybackGroup
 import app.musikbox.sync.SyncEngine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import app.musikbox.desktop.data.Library
 import app.musikbox.desktop.data.SettingsRepo
@@ -90,14 +92,21 @@ class DesktopContainer {
         )
 
     /** Voice commands: "play 3". */
-    val voice = app.musikbox.desktop.player.VoiceControl(settings, library, player, okHttp, scope)
+    val voice = app.musikbox.desktop.player.VoiceControl(settings, library, player, radioStations, okHttp, scope)
 
     val syncHost = DesktopSyncHost(settings, library, player)
     val sync = SyncEngine(syncHost, okHttp, scope)
     /** Devices following this one: the same music, kept in step. */
     val group = PlaybackGroup(sync.sender, scope)
     /** Saved playlists / recents / download list through the server's private `.musikbox` playlist. */
-    val cloud: CloudSync = CloudSync(api, syncHost, scope, { settings.current.credentials?.username }, onKeyChanged = { sync.syncNow() }, mixGenres = dailyMixes)
+    val cloud: CloudSync = CloudSync(
+        api, syncHost, scope, { settings.current.credentials?.username }, onKeyChanged = { sync.syncNow() }, mixGenres = dailyMixes,
+        store = {
+            val creds = settings.current.credentials
+            val url = app.musikbox.sync.ScoutSyncStore.apiUrl(settings.current.scoutUrl, "sync")
+            if (creds != null && url != null) app.musikbox.sync.ScoutSyncStore(okHttp, url, creds) else null
+        },
+    )
     private var likedLoop: Job? = null
 
     fun startSync() {
@@ -138,6 +147,14 @@ class DesktopContainer {
         if (settings.current.syncEnabled) startSync()
         // Any local favourite / play / download-list change is pushed to the other devices.
         scope.launch { library.prefsFlow.drop(1).collect { sync.requestSync(); cloud.requestSync() } }
+        // Favourite stations sync through scout too.
+        scope.launch { settings.state.map { it.radioPrefs }.distinctUntilChanged().drop(1).collect { cloud.requestSync() } }
+        // Sync goes through scout: a new scout address syncs straight away.
+        scope.launch {
+            settings.state.map { it.scoutUrl.trim() }.distinctUntilChanged().drop(1).collect {
+                if (settings.current.syncEnabled) cloud.requestSync(0)
+            }
+        }
         // Every saved playlist gets a number for voice commands, whichever device saved it.
         scope.launch {
             kotlinx.coroutines.flow.combine(library.prefsFlow, library.playlists) { _, _ -> }.collect { library.fixNumbers() }

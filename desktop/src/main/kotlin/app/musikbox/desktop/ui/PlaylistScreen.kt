@@ -134,6 +134,7 @@ fun PlaylistScreen(id: String) {
                                         p.playlist.owner,
                                         songsLabel(p.playlist.songCount),
                                         p.playlist.durationSec.takeIf { it > 0 }?.let(::formatLongDuration),
+                                        app.musikbox.data.playCountLabel(p.playlist.serverPlays, p.prefs.localPlays),
                                     ).joinToString(" · "),
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

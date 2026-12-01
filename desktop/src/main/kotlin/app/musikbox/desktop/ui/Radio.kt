@@ -65,6 +65,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
+import kotlinx.coroutines.flow.map
+import app.musikbox.radio.RadioFavorites
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -101,7 +104,6 @@ import app.musikbox.radio.RadioDial
 import app.musikbox.radio.RadioStation
 import app.musikbox.radio.flagOf
 import app.musikbox.radio.stationCount
-import app.musikbox.radio.toggledFavorite
 import coil3.compose.SubcomposeAsyncImage
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -144,7 +146,7 @@ fun RadioScreen() {
     var tab by remember { mutableStateOf(if (favorites.isEmpty()) RadioTab.Countries else RadioTab.Favorites) }
     var open by remember { mutableStateOf(RadioCategory.parse(settings.radioCategory).takeIf { it !is RadioCategory.Favorites }) }
     var query by remember { mutableStateOf("") }
-    val toggle: (String) -> Unit = { id -> c.settings.update { it.copy(radioFavorites = toggledFavorite(it.radioFavorites, id)) } }
+    val toggle: (String) -> Unit = { id -> c.settings.toggleRadioFavorite(id) }
     val cat = catalog
 
     fun play(title: String, key: String, list: List<RadioStation>, index: Int) {
@@ -281,6 +283,17 @@ private fun LazyGridScope.stationItems(
     withCountry: Boolean = true,
 ) = itemsIndexed(list, key = { _, s -> "s-" + s.id }) { i, s ->
     val current = radio?.station?.id == s.id
+    val c = LocalContainer.current
+    val prefs by c.settings.state.map { it.radioPrefs }.collectAsState(c.settings.current.radioPrefs)
+    val number = RadioFavorites.number(prefs, s.id)
+    var renumbering by remember { mutableStateOf(false) }
+    if (renumbering) {
+        NumberDialog(
+            s.name, number,
+            holderOf = { n -> RadioFavorites.numbered(prefs, n)?.takeIf { it != s.id }?.let { id -> cat.stationsFor(listOf(id)).firstOrNull()?.name ?: id } },
+            word = "radio", onDismiss = { renumbering = false },
+        ) { c.settings.renumberRadio(s.id, it) }
+    }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
             .background(if (current) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
@@ -293,6 +306,8 @@ private fun LazyGridScope.stationItems(
             if (current) Box(Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                 EqualizerBars(playing, Modifier.size(20.dp))
             }
+            // "radio 3": click the number to change it.
+            number?.let { NumberBadge(it, Modifier.align(Alignment.TopStart).offset((-4).dp, (-4).dp).clickable { renumbering = true }.pointerHoverIcon(PointerIcon.Hand), size = 18.dp) }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

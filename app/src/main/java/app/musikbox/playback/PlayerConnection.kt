@@ -268,6 +268,8 @@ class PlayerConnection(
     }
     fun removeAt(index: Int) = withController { it.removeMediaItem(index) }
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    fun setRepeatMode(mode: Int) = withController { it.repeatMode = mode }
+    fun setShuffle(on: Boolean) = withController { it.shuffleModeEnabled = on }
     fun cycleRepeat() = withController {
         it.repeatMode = when (it.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL

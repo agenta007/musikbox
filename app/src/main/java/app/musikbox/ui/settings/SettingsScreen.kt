@@ -196,11 +196,11 @@ fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads:
                 ) { showEqualizer = true }
             }
 
-            item { Section("Radio") }
+            item { Section("Scout") }
             item {
                 Setting(
                     Icons.Rounded.Radio, "Scout address",
-                    settings.scoutUrl.ifBlank { "Not set: radios are similar songs from your server" },
+                    settings.scoutUrl.ifBlank { "Not set: no sync through your server, radios are similar songs" },
                 ) { editScout = true }
             }
 
@@ -332,8 +332,9 @@ fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads:
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Start radio plays Spotify's radio for a song, with the songs your library has, when scout runs on your server. " +
-                            "Scout checks your Navidrome login and doesn't keep it. Leave it empty for similar songs from your server.",
+                        "Scout on your server keeps your devices in step (saved playlists, their numbers, plays) and plays Spotify's radio " +
+                            "for a song with the songs your library has. It checks your Navidrome login and doesn't keep it. " +
+                            "Empty: devices sync only on the same network, and radios are similar songs from your server.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

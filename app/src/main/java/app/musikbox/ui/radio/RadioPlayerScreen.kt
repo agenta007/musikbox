@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.musikbox.radio.RadioDial
-import app.musikbox.radio.toggledFavorite
 import app.musikbox.ui.LocalAppContainer
 import app.musikbox.ui.components.rememberArtworkColor
 import app.musikbox.ui.theme.Palette
@@ -127,7 +126,7 @@ fun RadioPlayerScreen(onCollapse: () -> Unit) {
                 }
                 IconButton(onClick = { showNerds = true }) { Icon(Icons.Rounded.QueryStats, "Data for nerds") }
                 FavoriteButton(shown.id in favorites, {
-                    scope.launch { container.settings.setRadioFavorites(toggledFavorite(container.settings.current.radioFavorites, shown.id)) }
+                    scope.launch { container.settings.toggleRadioFavorite(shown.id) }
                 })
             }
 
