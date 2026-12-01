@@ -61,6 +61,8 @@ import app.musikbox.ui.LocalAppContainer
 import app.musikbox.ui.theme.Palette
 import kotlinx.coroutines.launch
 import app.musikbox.sync.SyncCrypto
+import app.musikbox.data.remote.cleanSignInField
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.musikbox.sync.SyncCrypto.toHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,12 +73,14 @@ fun LoginScreen(onSignedIn: () -> Unit) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
 
-    var server by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
+    // Saveable: what was typed survives rotation and Android closing the app in the background
+    // (e.g. while switching to a password manager or scanner).
+    var server by rememberSaveable { mutableStateOf("") }
+    var user by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun submit() {
         if (busy || server.isBlank() || user.isBlank()) return
@@ -84,17 +88,22 @@ fun LoginScreen(onSignedIn: () -> Unit) {
         busy = true
         error = null
         scope.launch {
-            val result = container.api.signIn(server, user.trim(), password)
+            val u = cleanSignInField(user).trim()
+            val pw = cleanSignInField(password)
+            val result = container.api.signIn(server, u, pw)
             result.onSuccess { creds ->
                 container.settings.saveCredentials(creds)
                 // Same password on every device → same sync key (PBKDF2; the password isn't stored).
-                val key = withContext(Dispatchers.Default) { SyncCrypto.deriveKey(user.trim(), password).toHex() }
+                val key = withContext(Dispatchers.Default) { SyncCrypto.deriveKey(u, pw).toHex() }
                 container.settings.setSyncKey(key)
                 container.sync.syncNow()
                 container.cloud.requestSync(0)
                 container.scope.launch { container.library.sync(force = true) }
                 onSignedIn()
-            }.onFailure { error = it.friendlySignInMessage() }
+            }.onFailure {
+                error = it.friendlySignInMessage()
+                container.log.w("Sign-in failed for \"$u\" at ${server.trim()}: ${it.message ?: it.javaClass.simpleName}")
+            }
             busy = false
         }
     }
@@ -203,7 +212,7 @@ private fun Field(
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = onChange,
+        onValueChange = { onChange(cleanSignInField(it)) },
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
         leadingIcon = { Icon(icon, null) },

@@ -7,6 +7,7 @@ import app.musikbox.sync.NowPlayingInfo
 import app.musikbox.sync.PrefRecord
 import app.musikbox.sync.SYNC_PLAYLIST_NAME
 import app.musikbox.sync.SyncHost
+import app.musikbox.voice.PlaylistNumbers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -106,5 +107,42 @@ class CloudSyncServerTest {
         val other = Device("other-sharer").apply { share = true }
         cloud(other).syncNow().getOrThrow()
         assertTrue("sharer's download list survives a non-sharing device", other.prefs["p"]!!.offline)
+    }
+
+    /** Like the apps: after every change or sync, hand out numbers to saved playlists. */
+    private fun Device.fixNumbers(now: Long) { prefs = prefs + PlaylistNumbers.numberFixes(prefs, prefs.keys, now) }
+    private fun Device.numbers() = prefs.filterValues { it.favorite && it.number > 0 }.mapValues { it.value.number }
+    private suspend fun Device.sync(now: Long) { cloud(this).syncNow().getOrThrow(); fixNumbers(now) }
+
+    @Test fun playlistNumbersSyncBetweenDevices() = runBlocking {
+        val phone = Device("phone")
+        val desktop = Device("desktop")
+
+        // Saved on the phone: numbered there, the same numbers arrive on the computer.
+        phone.prefs = mapOf("gym" to PrefRecord(favorite = true, favoriteAt = 100), "road" to PrefRecord(favorite = true, favoriteAt = 200))
+        phone.fixNumbers(300)
+        phone.sync(310); desktop.sync(320)
+        assertEquals(mapOf("gym" to 1, "road" to 2), desktop.numbers())
+
+        // Swapped on the computer: the phone follows.
+        desktop.prefs = desktop.prefs + PlaylistNumbers.renumber(desktop.prefs, "road", 1, now = 400)
+        desktop.sync(410); phone.sync(420)
+        assertEquals(mapOf("road" to 1, "gym" to 2), phone.numbers())
+
+        // Both save a playlist before syncing, and both give it number 3: they settle on one answer.
+        phone.prefs = phone.prefs + ("quiet" to PrefRecord(favorite = true, favoriteAt = 500)); phone.fixNumbers(510)
+        desktop.prefs = desktop.prefs + ("party" to PrefRecord(favorite = true, favoriteAt = 505)); desktop.fixNumbers(520)
+        assertEquals(3, phone.numbers()["quiet"]); assertEquals(3, desktop.numbers()["party"])
+        repeat(2) { phone.sync(600L + it); desktop.sync(610L + it) }
+        phone.sync(700)
+        assertEquals(desktop.numbers(), phone.numbers())
+        assertEquals("the first to take 3 keeps it", 3, phone.numbers()["quiet"])
+        assertEquals(4, phone.numbers()["party"])
+
+        // Unsaved on the phone: the number is free on the computer too, nobody else moves.
+        phone.prefs = phone.prefs + ("gym" to phone.prefs.getValue("gym").copy(favorite = false, favoriteAt = 800)); phone.fixNumbers(810)
+        phone.sync(820); desktop.sync(830)
+        assertEquals(mapOf("road" to 1, "quiet" to 3, "party" to 4), desktop.numbers())
+        assertEquals(0, desktop.prefs.getValue("gym").number)
     }
 }

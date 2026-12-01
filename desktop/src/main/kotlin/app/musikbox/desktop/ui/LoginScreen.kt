@@ -18,6 +18,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.IconButton
+import app.musikbox.data.remote.cleanSignInField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +64,7 @@ fun LoginScreen() {
     var server by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -68,13 +73,13 @@ fun LoginScreen() {
         busy = true
         error = null
         scope.launch {
-            c.api.signIn(server, user.trim(), password)
+            val u = cleanSignInField(user).trim()
+            val pw = cleanSignInField(password)
+            c.api.signIn(server, u, pw)
                 .onSuccess { creds ->
                     c.settings.signIn(creds)
                     c.scope.launch { c.library.sync(force = true) }
                     // Same password on every device → same sync key; derive it now (never stored as-is).
-                    val u = user.trim()
-                    val pw = password
                     c.scope.launch(Dispatchers.IO) {
                         val key = SyncCrypto.deriveKey(u, pw).toHex()
                         withContext(Dispatchers.Main) {
@@ -107,7 +112,15 @@ fun LoginScreen() {
             Spacer(Modifier.height(8.dp))
             Field(server, { server = it }, "Server address", Icons.Rounded.Dns, placeholder = "music.example.com")
             Field(user, { user = it }, "Username", Icons.Rounded.Person)
-            Field(password, { password = it }, "Password", Icons.Rounded.Lock, visual = PasswordVisualTransformation(), onDone = ::submit)
+            Field(
+                password, { password = it }, "Password", Icons.Rounded.Lock,
+                visual = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(), onDone = ::submit,
+                trailing = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (showPassword) "Hide password" else "Show password")
+                    }
+                },
+            )
             AnimatedVisibility(error != null) { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error) }
             Button(
                 onClick = ::submit,
@@ -133,11 +146,12 @@ private fun Field(
     placeholder: String? = null,
     visual: VisualTransformation = VisualTransformation.None,
     onDone: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) },
+        value = value, onValueChange = { onChange(cleanSignInField(it)) }, label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
-        leadingIcon = { Icon(icon, null) }, singleLine = true, visualTransformation = visual,
+        leadingIcon = { Icon(icon, null) }, trailingIcon = trailing, singleLine = true, visualTransformation = visual,
         keyboardOptions = KeyboardOptions(imeAction = if (onDone != null) ImeAction.Go else ImeAction.Next),
         keyboardActions = KeyboardActions(onGo = { onDone?.invoke() }),
         shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
