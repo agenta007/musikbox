@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import app.musikbox.data.DownloadRules
 import app.musikbox.data.LIKED_PLAYLIST_ID
 import app.musikbox.data.inDownloadList
+import app.musikbox.ui.components.songsLabel
 
 @Composable
 fun Sidebar(modifier: Modifier = Modifier) {
@@ -223,7 +224,10 @@ private fun SidebarPlaylist(
                     Icon(Icons.Rounded.Star, null, tint = LikedGold, modifier = Modifier.size(20.dp))
                 }
             } else {
-                CoverArt(p.playlist.coverArt, Modifier.size(36.dp), sizePx = 100, seed = p.id, iconSize = 14.dp)
+                Box(Modifier.size(36.dp)) {
+                    CoverArt(p.playlist.coverArt, Modifier.size(36.dp), sizePx = 100, seed = p.id, iconSize = 14.dp)
+                    p.number?.let { NumberBadge(it, Modifier.align(Alignment.TopStart).padding(2.dp), size = 15.dp) }
+                }
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -234,9 +238,10 @@ private fun SidebarPlaylist(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (p.isFavorite) Icon(Icons.Rounded.Bookmark, "Saved", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(11.dp).padding(end = 2.dp))
                     if (downloaded) Icon(Icons.Rounded.DownloadForOffline, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(11.dp).padding(end = 2.dp))
-                    Text("${p.playlist.songCount} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(songsLabel(p.playlist.songCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            PlayCount(p, Modifier.padding(start = 6.dp, end = if (active) 6.dp else 2.dp), MaterialTheme.typography.labelSmall)
             if (active) Equalizer(MaterialTheme.colorScheme.primary, playing, size = 12.dp)
         }
     }

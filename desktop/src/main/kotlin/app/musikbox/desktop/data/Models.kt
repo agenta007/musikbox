@@ -58,6 +58,9 @@ data class Prefs(
     val offlineChangedAt: Long = 0,
     /** Songs played from it on this computer since its tracks were last fetched (see playlistPlays). */
     val localPlays: Int = 0,
+    /** Its number for voice commands while saved (see [app.musikbox.voice.PlaylistNumbers]); 0 = none. */
+    val number: Int = 0,
+    val numberChangedAt: Long = 0,
 )
 
 @Serializable
@@ -73,8 +76,11 @@ data class PlaylistItem(val playlist: Playlist, val prefs: Prefs) {
     val isFavorite get() = prefs.isFavorite
     val offline get() = prefs.offline
     val lastPlayedAt get() = prefs.lastPlayedAt
+    /** "Hey musikbox, play [number]"; null unless saved. */
+    val number: Int? get() = prefs.number.takeIf { it > 0 && prefs.isFavorite }
     /** For "Most played". */
     val plays get() = app.musikbox.data.playlistPlays(playlist.serverPlays, prefs.localPlays)
+    val playsText: String? get() = app.musikbox.data.playCountText(playlist.serverPlays, prefs.localPlays)
 }
 
 fun SongDto.toSong() = Song(

@@ -4,6 +4,7 @@ import app.musikbox.data.remote.SubsonicClient
 import app.musikbox.desktop.AppPaths
 import app.musikbox.desktop.JsonFile
 import app.musikbox.sync.PrefRecord
+import app.musikbox.voice.PlaylistNumbers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -165,14 +166,21 @@ class Library(
 
     /** Liked list = the server's ⭐ songs, newest first. One request. */
     suspend fun syncLiked(): Result<Unit> = runCatching {
-        val songs = api.getStarred2().song.filterNot { it.isDir }.sortedByDescending { it.starred ?: "" }.map { it.toSong().copy(starred = true) }
+        val starred = api.getStarred2().song.filterNot { it.isDir }
+        val songs = starred.sortedByDescending { it.starred ?: "" }.map { it.toSong().copy(starred = true) }
         val before = data.value.playlists[LIKED_PLAYLIST_ID]?.trackIds
-        setLiked(songs)
+        setLiked(songs, serverPlays = starred.sumOf { it.playCount })
         if (before != songs.map { it.id } && inList(LIKED_PLAYLIST_ID)) reconcileDownloads()
     }
 
-    private fun setLiked(songs: List<Song>) = mutate { d ->
+    /**
+     * [serverPlays]: the songs' summed server play counts, which then include this device's plays
+     * from the list; null (a local ⭐ toggle) keeps the last known total.
+     */
+    private fun setLiked(songs: List<Song>, serverPlays: Long? = null) = mutate { d ->
         val ids = songs.map { it.id }.toSet()
+        val prefs = if (serverPlays == null) d.prefs
+            else d.prefs[LIKED_PLAYLIST_ID]?.takeIf { it.localPlays != 0 }?.let { d.prefs + (LIKED_PLAYLIST_ID to it.copy(localPlays = 0)) } ?: d.prefs
         val unstarred = d.songs.mapValues { (id, s) -> if (s.starred && id !in ids) s.copy(starred = false) else s }
         d.copy(
             songs = unstarred + songs.associateBy { it.id },
@@ -180,7 +188,9 @@ class Library(
                 id = LIKED_PLAYLIST_ID, name = LIKED_PLAYLIST_NAME, songCount = songs.size,
                 durationSec = songs.sumOf { it.durationSec.toLong() }, coverArt = songs.firstOrNull()?.coverArt,
                 tracksSyncedChanged = "", trackIds = songs.map { it.id },
+                serverPlays = serverPlays ?: d.playlists[LIKED_PLAYLIST_ID]?.serverPlays,
             )),
+            prefs = prefs,
         )
     }
 
@@ -246,8 +256,31 @@ class Library(
             lastPlayedAt = p.lastPlayedAt ?: 0,
             offline = p.offline,
             offlineAt = p.offlineChangedAt,
+            number = p.number,
+            numberAt = p.numberChangedAt,
         )
     }
+
+    /** Give every saved playlist a number and free the unsaved ones' (see [PlaylistNumbers]). */
+    fun fixNumbers() {
+        val fixes = PlaylistNumbers.numberFixes(syncRecords(), data.value.playlists.keys, System.currentTimeMillis())
+        if (fixes.isNotEmpty()) applyNumbers(fixes)
+    }
+
+    /** "Hey musikbox, play [n]" plays [id] from now on; the playlist that had [n] takes [id]'s old number. */
+    fun renumber(id: String, n: Int) {
+        applyNumbers(PlaylistNumbers.renumber(syncRecords(), id, n, System.currentTimeMillis()))
+        fixNumbers()
+    }
+
+    private fun applyNumbers(records: Map<String, PrefRecord>) = mutate { d ->
+        d.copy(prefs = d.prefs + records.mapValues { (id, r) ->
+            (d.prefs[id] ?: Prefs()).copy(number = r.number, numberChangedAt = r.numberAt)
+        })
+    }
+
+    /** The saved playlist voice commands call [n]. */
+    fun savedNumbered(n: Int): PlaylistItem? = saved.value.firstOrNull { it.number == n }
 
     /** Apply merged records from another device, keeping their timestamps, then reconcile downloads. */
     fun applySyncedPrefs(changes: Map<String, PrefRecord>) {
@@ -262,6 +295,8 @@ class Library(
                     lastPlayedAt = r.lastPlayedAt.takeIf { it > 0 } ?: old.lastPlayedAt,
                     offline = r.offline,
                     offlineChangedAt = r.offlineAt,
+                    number = r.number,
+                    numberChangedAt = r.numberAt,
                 )
             })
         }

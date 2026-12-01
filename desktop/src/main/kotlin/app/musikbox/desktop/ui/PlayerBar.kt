@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -198,6 +199,9 @@ fun PlayerBar(queueOpen: Boolean, onToggleQueue: () -> Unit) {
                 var showDevices by remember { mutableStateOf(false) }
                 Toggle(Icons.Rounded.Devices, if (linkedDevices.isEmpty()) "Devices" else "Devices: playing on ${linkedDevices.size + 1}", linkedDevices.isNotEmpty(), tint) { showDevices = true }
                 if (showDevices) DevicesDialog { showDevices = false }
+                var showNerds by remember { mutableStateOf(false) }
+                Toggle(Icons.Rounded.QueryStats, "Data for nerds", showNerds, tint) { showNerds = true }
+                if (showNerds) NerdsDialog { showNerds = false }
                 Toggle(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", queueOpen, tint, onToggleQueue)
                 val muted = state.volume == 0
                 var lastVolume by remember { mutableStateOf(80) }

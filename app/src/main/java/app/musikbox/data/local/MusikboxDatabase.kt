@@ -9,12 +9,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [PlaylistEntity::class, PlaylistPrefs::class, SongEntity::class, PlaylistTrackEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class MusikboxDatabase : RoomDatabase() {
     // v2: per-field change stamps on playlist prefs, for device sync. Keeps favourites & download list.
     // v3: play counts for sorting by "Most played".
+    // v4: saved playlists' numbers for voice commands.
     abstract fun playlistDao(): PlaylistDao
     abstract fun trackDao(): TrackDao
 
@@ -22,7 +23,7 @@ abstract class MusikboxDatabase : RoomDatabase() {
         fun build(context: Context): MusikboxDatabase =
             Room.databaseBuilder(context, MusikboxDatabase::class.java, "musikbox.db")
                 // Everything except playlist prefs is a mirror of the server; safe to rebuild.
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration()
                 .build()
     }
@@ -40,5 +41,13 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE playlists ADD COLUMN serverPlays INTEGER")
         db.execSQL("ALTER TABLE playlist_prefs ADD COLUMN localPlays INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** Numbers are handed out on the next start (see PlaylistNumbers). */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE playlist_prefs ADD COLUMN number INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE playlist_prefs ADD COLUMN numberChangedAt INTEGER NOT NULL DEFAULT 0")
     }
 }

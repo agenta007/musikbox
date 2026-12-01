@@ -53,6 +53,7 @@ data class SubsonicResponse(
     val lyricsList: LyricsListDto? = null,
     val lyrics: LegacyLyricsDto? = null,
     val genres: GenresDto? = null,
+    val song: SongDto? = null,
 )
 
 @Serializable
@@ -105,6 +106,23 @@ data class SongDto(
     /** Navidrome/OpenSubsonic: how often this user played it, and when last. */
     val playCount: Long = 0,
     val played: String? = null,
+    /** OpenSubsonic audio details (Navidrome fills them; 0 = unknown, e.g. bit depth of lossy files). */
+    val samplingRate: Int? = null,
+    val bitDepth: Int? = null,
+    val channelCount: Int? = null,
+    val replayGain: ReplayGainDto? = null,
+    val bpm: Int? = null,
+    /** The file's path in the server's library. */
+    val path: String? = null,
+)
+
+/** OpenSubsonic ReplayGain: gains in dB, peaks as a fraction of full scale. */
+@Serializable
+data class ReplayGainDto(
+    val trackGain: Double? = null,
+    val albumGain: Double? = null,
+    val trackPeak: Double? = null,
+    val albumPeak: Double? = null,
 )
 
 /** OpenSubsonic `songLyrics`: one entry per language/kind, synced or plain. */

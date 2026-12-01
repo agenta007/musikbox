@@ -20,6 +20,8 @@ junit = "4.13.2"
 composeMultiplatform = "1.7.3"
 coil3 = "3.0.4"
 dbusJava = "5.1.0"
+vosk = "0.3.45"
+voskAndroid = "0.3.75"
 slf4j = "2.0.16"
 
 [libraries]
@@ -57,6 +59,8 @@ coil3-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp
 dbus-java-core = { group = "com.github.hypfvieh", name = "dbus-java-core", version.ref = "dbusJava" }
 dbus-java-unixsocket = { group = "com.github.hypfvieh", name = "dbus-java-transport-native-unixsocket", version.ref = "dbusJava" }
 slf4j-nop = { group = "org.slf4j", name = "slf4j-nop", version.ref = "slf4j" }
+vosk = { group = "com.alphacephei", name = "vosk", version.ref = "vosk" }
+vosk-android = { group = "com.alphacephei", name = "vosk-android", version.ref = "voskAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

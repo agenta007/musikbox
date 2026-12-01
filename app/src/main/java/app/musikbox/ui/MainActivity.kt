@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as MusikboxApp).container.onForeground()
+        // The microphone may only be opened while the app is on screen; resume listening if it's on.
+        (application as MusikboxApp).container.voice.start()
     }
 }
 

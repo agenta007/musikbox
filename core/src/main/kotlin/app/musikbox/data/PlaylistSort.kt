@@ -108,3 +108,8 @@ private class Descending<V : Comparable<V>>(val value: V) : Comparable<Descendin
  * on this device since ([localPlays]), which the next sync's sum takes over.
  */
 fun playlistPlays(serverPlays: Long?, localPlays: Int): Long = (serverPlays ?: 0L) + localPlays
+
+/** The play count shown beside a playlist ("1,234"), or null while no sync has counted it yet. */
+fun playCountText(serverPlays: Long?, localPlays: Int): String? =
+    if (serverPlays == null && localPlays == 0) null
+    else String.format(java.util.Locale.ROOT, "%,d", playlistPlays(serverPlays, localPlays))

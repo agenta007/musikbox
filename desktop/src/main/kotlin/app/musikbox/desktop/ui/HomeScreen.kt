@@ -77,6 +77,9 @@ import app.musikbox.ui.components.songsLabel
 import java.util.Calendar
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
 
 private enum class Filter(val label: String) { All("All"), Mine("Mine"), Offline("Offline") }
 
@@ -125,7 +128,12 @@ fun HomeScreen() {
             verticalArrangement = Arrangement.spacedBy(22.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            full { Greeting() }
+            full {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Greeting() }
+                    VoiceSwitch()
+                }
+            }
 
             if (all.isEmpty()) {
                 full {
@@ -311,15 +319,29 @@ fun PlaylistCard(
                 p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                buildString {
-                    append(songsLabel(p.playlist.songCount))
-                    if (p.playlist.durationSec > 0) append(" · ").append(formatLongDuration(p.playlist.durationSec))
-                },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    buildString {
+                        append(songsLabel(p.playlist.songCount))
+                        if (p.playlist.durationSec > 0) append(" · ").append(formatLongDuration(p.playlist.durationSec))
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                PlayCount(p, Modifier.padding(start = 8.dp))
+            }
         }
     }
+}
+
+/** How many times the playlist's songs were played, as a bare number; nothing before the first count. */
+@Composable
+fun PlayCount(p: PlaylistItem, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelMedium) {
+    val text = p.playsText ?: return
+    Text(
+        text, style = style.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+        modifier = modifier.clearAndSetSemantics { contentDescription = if (p.plays == 1L) "1 play" else "$text plays" },
+    )
 }
 
 @Composable
@@ -342,8 +364,12 @@ private fun FavoriteTile(
                 .hoverable(hover).clickable(onClick = onOpen).pointerHoverIcon(PointerIcon.Hand),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverArt(p.playlist.coverArt, Modifier.size(64.dp), sizePx = 160, shape = RoundedCornerShape(0.dp), seed = p.id)
+            Box(Modifier.size(64.dp)) {
+                CoverArt(p.playlist.coverArt, Modifier.size(64.dp), sizePx = 160, shape = RoundedCornerShape(0.dp), seed = p.id)
+                p.number?.let { NumberBadge(it, Modifier.align(Alignment.TopStart).padding(5.dp)) }
+            }
             Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+            PlayCount(p, Modifier.padding(end = if (hovered || active) 10.dp else 14.dp))
             when {
                 hovered -> Box(
                     Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onPlay),
@@ -401,6 +427,7 @@ private fun LikedBanner(
                     )
                 }
             }
+            PlayCount(liked, Modifier.padding(horizontal = 16.dp), MaterialTheme.typography.titleSmall)
             if (liked.playlist.songCount > 0) {
                 Box(
                     Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onPlay).pointerHoverIcon(PointerIcon.Hand),

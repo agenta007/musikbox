@@ -34,3 +34,8 @@
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
 -keep class * implements kotlinx.coroutines.internal.MainDispatcherFactory { *; }
+
+# Vosk speech recognition ("hey musikbox"): JNA binds libvosk's functions to these classes by name.
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }

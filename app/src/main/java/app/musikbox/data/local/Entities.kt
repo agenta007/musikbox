@@ -39,6 +39,9 @@ data class PlaylistPrefs(
     @ColumnInfo(defaultValue = "0") val offlineChangedAt: Long = 0,
     /** Songs played from it on this device since its tracks were last synced (see playlistPlays). */
     @ColumnInfo(defaultValue = "0") val localPlays: Int = 0,
+    /** Its number for voice commands while saved (see [app.musikbox.voice.PlaylistNumbers]); 0 = none. */
+    @ColumnInfo(defaultValue = "0") val number: Int = 0,
+    @ColumnInfo(defaultValue = "0") val numberChangedAt: Long = 0,
 )
 
 @Serializable
@@ -81,11 +84,15 @@ data class PlaylistItem(
     val lastPlayedAt: Long?,
     val offline: Boolean,
     val localPlays: Int = 0,
+    val numberRaw: Int = 0,
 ) {
     val id get() = playlist.id
+    /** "Hey musikbox, play [number]"; null unless saved. */
+    val number: Int? get() = numberRaw.takeIf { it > 0 && isFavorite }
     val name get() = playlist.name
     /** For "Most played". */
     val plays get() = app.musikbox.data.playlistPlays(playlist.serverPlays, localPlays)
+    val playsText: String? get() = app.musikbox.data.playCountText(playlist.serverPlays, localPlays)
 }
 
 data class PlaylistTrack(

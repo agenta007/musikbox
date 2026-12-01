@@ -89,6 +89,9 @@ class DesktopContainer {
             onFailure = { it.message ?: "Couldn't start a radio" },
         )
 
+    /** "Hey musikbox, play 3". */
+    val voice = app.musikbox.desktop.player.VoiceControl(settings, library, player, okHttp, scope)
+
     val syncHost = DesktopSyncHost(settings, library, player)
     val sync = SyncEngine(syncHost, okHttp, scope)
     /** Devices following this one: the same music, kept in step. */
@@ -135,6 +138,11 @@ class DesktopContainer {
         if (settings.current.syncEnabled) startSync()
         // Any local favourite / play / download-list change is pushed to the other devices.
         scope.launch { library.prefsFlow.drop(1).collect { sync.requestSync(); cloud.requestSync() } }
+        // Every saved playlist gets a number for voice commands, whichever device saved it.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(library.prefsFlow, library.playlists) { _, _ -> }.collect { library.fixNumbers() }
+        }
+        voice.start()
         feedGroup()
         return playerResult
     }
@@ -152,6 +160,7 @@ class DesktopContainer {
 
     fun shutdown() {
         stopSync()
+        voice.stop()
         player.shutdown()
         mpris?.stop()
         screenLock.stop()

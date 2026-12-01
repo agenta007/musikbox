@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lyrics
@@ -137,6 +138,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit, onOpenPlaylist: (String) -> Unit) {
     var showSleep by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
+    var showNerds by remember { mutableStateOf(false) }
     val linkedDevices by container.group.linked.collectAsStateWithLifecycle()
     val eq by container.equalizer.state.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
@@ -198,6 +200,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit, onOpenPlaylist: (String) -> Unit) {
                         if (sourceName != null) "PLAYING FROM PLAYLIST" else "NOW PLAYING",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.6f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (sourceName != null) {
                         Text(sourceName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -215,6 +219,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit, onOpenPlaylist: (String) -> Unit) {
                     modifier = Modifier.offset(x = 12.dp),
                 ) {
                     Icon(Icons.Rounded.Radio, "Start radio from this song")
+                }
+                IconButton(onClick = { showNerds = true }, modifier = Modifier.offset(x = 12.dp)) {
+                    Icon(Icons.Rounded.QueryStats, "Data for nerds")
                 }
                 IconButton(onClick = { showDevices = true }, modifier = Modifier.offset(x = 12.dp)) {
                     Icon(
@@ -423,6 +430,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit, onOpenPlaylist: (String) -> Unit) {
     if (showSleep) SleepTimerSheet(onDismiss = { showSleep = false })
     if (showEqualizer) EqualizerSheet(onDismiss = { showEqualizer = false })
     if (showDevices) DevicesSheet(onDismiss = { showDevices = false })
+    if (showNerds) NerdsSheet(onDismiss = { showNerds = false })
     if (showAdd) AddToPlaylistSheet(listOf(storedSong ?: song)) { showAdd = false }
 }
 

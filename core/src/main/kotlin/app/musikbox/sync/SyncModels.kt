@@ -16,6 +16,9 @@ data class PrefRecord(
     /** In the download list. Only exchanged when both devices share their download list. */
     val offline: Boolean = false,
     val offlineAt: Long = 0,
+    /** The saved playlist's number for voice commands ("hey musikbox, play 3"); 0 = none. */
+    val number: Int = 0,
+    val numberAt: Long = 0,
 )
 
 @Serializable
@@ -124,6 +127,8 @@ fun mergeRecord(local: PrefRecord?, remote: PrefRecord, includeOffline: Boolean)
         lastPlayedAt = maxOf(l.lastPlayedAt, remote.lastPlayedAt),
         offline = if (offRemote) remote.offline else l.offline,
         offlineAt = if (includeOffline) maxOf(l.offlineAt, remote.offlineAt) else l.offlineAt,
+        number = if (remote.numberAt > l.numberAt) remote.number else l.number,
+        numberAt = maxOf(l.numberAt, remote.numberAt),
     )
 }
 

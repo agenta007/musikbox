@@ -101,11 +101,15 @@ class AppContainer(context: Context) {
 
     /** PCM tap for the Now Playing visualizer (same process as the playback service). */
     val visualizerTap = VisualizerTap()
+    val diagnostics = app.musikbox.playback.PlaybackDiagnostics(appContext)
 
     /** The bundled internet radio stations, loaded the first time they are needed. */
     val radioStations = RadioLibrary(scope)
 
     val player = PlayerConnection(appContext, library, queueStore, scope)
+
+    /** "Hey musikbox, play 3". */
+    val voice = app.musikbox.voice.VoiceControl(appContext) { this }
 
     val discover = DiscoverModel(DiscoverEngine(api), scope)
     val dailyMixes = DailyMixModel(api, File(appContext.filesDir, "daily-mixes.json"), scope, onPicked = { cloud.requestSync() })
@@ -192,6 +196,10 @@ class AppContainer(context: Context) {
         offline.onSongsQueued = { songs -> scope.launch { songs.forEach { lyrics.prefetch(it.lyricsQuery()) } } }
         // Any local favourite / play / download-list change is pushed to the other devices.
         scope.launch { library.prefsChanges.drop(1).collect { sync.requestSync(); cloud.requestSync() } }
+        // Every saved playlist gets a number for voice commands, whichever device saved it.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(library.prefsChanges, library.playlists) { _, _ -> }.collect { library.fixNumbers() }
+        }
         // Auto-restart on every launch: re-queue anything in the download list that is missing or failed.
         scope.launch {
             offline.awaitReady()

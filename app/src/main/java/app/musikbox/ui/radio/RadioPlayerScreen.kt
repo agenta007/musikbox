@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -37,6 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -108,6 +111,7 @@ fun RadioPlayerScreen(onCollapse: () -> Unit) {
     val tint by rememberArtworkColor(shown.logo, Palette.Accent)
     val accent = lerp(tint, Palette.Accent, 0.35f)
     val favorites = settings.radioFavorites
+    var showNerds by remember { mutableStateOf(false) }
 
     Box(
         Modifier.fillMaxSize().background(
@@ -121,6 +125,7 @@ fun RadioPlayerScreen(onCollapse: () -> Unit) {
                     Text("RADIO", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f), letterSpacing = 2.sp)
                     Text(radio.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                IconButton(onClick = { showNerds = true }) { Icon(Icons.Rounded.QueryStats, "Data for nerds") }
                 FavoriteButton(shown.id in favorites, {
                     scope.launch { container.settings.setRadioFavorites(toggledFavorite(container.settings.current.radioFavorites, shown.id)) }
                 })
@@ -210,6 +215,7 @@ fun RadioPlayerScreen(onCollapse: () -> Unit) {
             }
         }
     }
+    if (showNerds) app.musikbox.ui.player.NerdsSheet(onDismiss = { showNerds = false })
 }
 
 @Composable

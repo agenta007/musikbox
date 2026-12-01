@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import app.musikbox.ui.components.CoverArt
+import app.musikbox.ui.components.PlayCount
 import app.musikbox.ui.downloads.DownloadsSummary
 import app.musikbox.ui.downloads.PlaylistDownloadRow
 import app.musikbox.playback.DownloadStatus
@@ -145,6 +146,10 @@ fun HomeScreen(
         ) {
             item(key = "header") {
                 Header({ onOpenSearch("") }, onOpenSettings, onOpenDiscover, onOpenRadio)
+            }
+
+            if (state.totalPlaylists > 0) {
+                item(key = "voice") { app.musikbox.ui.components.VoiceSwitch(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) }
             }
 
             item(key = "handoff") { HandoffBanner() }
@@ -665,6 +670,7 @@ private fun LikedCard(
                 )
             }
         }
+        PlayCount(liked, Modifier.padding(horizontal = 12.dp))
         if (liked.playlist.songCount > 0) {
             Box(
                 Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onPlay),

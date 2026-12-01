@@ -33,6 +33,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
 import app.musikbox.data.local.PlaylistItem
 import androidx.compose.material.icons.rounded.Bookmark
 
@@ -83,13 +86,30 @@ fun RecentPlaylistCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
-        Text(
-            songsLabel(item.playlist.songCount),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
-        )
+        Row(Modifier.padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                songsLabel(item.playlist.songCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            PlayCount(item, Modifier.padding(start = 6.dp))
+        }
     }
+}
+
+/** How many times the playlist's songs were played, as a bare number; nothing before the first count. */
+@Composable
+fun PlayCount(item: PlaylistItem, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelMedium) {
+    val text = item.playsText ?: return
+    Text(
+        text,
+        style = style.copy(fontFeatureSettings = "tnum"),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = modifier.clearAndSetSemantics { contentDescription = if (item.plays == 1L) "1 play" else "$text plays" },
+    )
 }
 
 /** Compact two-up tile for pinned favourites. */
@@ -110,7 +130,10 @@ fun FavoriteTile(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverArt(item.playlist.coverArt, Modifier.size(60.dp), sizePx = 160, shape = RoundedCornerShape(0.dp), seed = item.id)
+        Box(Modifier.size(60.dp)) {
+            CoverArt(item.playlist.coverArt, Modifier.size(60.dp), sizePx = 160, shape = RoundedCornerShape(0.dp), seed = item.id)
+            item.number?.let { NumberBadge(it, Modifier.align(Alignment.TopStart).padding(4.dp)) }
+        }
         Text(
             item.name,
             style = MaterialTheme.typography.titleSmall,
@@ -118,6 +141,7 @@ fun FavoriteTile(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
         )
+        PlayCount(item, Modifier.padding(end = if (isActive) 8.dp else 12.dp))
         if (isActive) {
             Equalizer(MaterialTheme.colorScheme.primary, isPlaying, Modifier.padding(end = 12.dp), size = 14.dp)
         }
@@ -141,7 +165,10 @@ fun PlaylistRow(
             .padding(start = 20.dp, end = if (onMore != null) 4.dp else 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverArt(item.playlist.coverArt, Modifier.size(58.dp), sizePx = 160, shape = RoundedCornerShape(8.dp), seed = item.id)
+        Box(Modifier.size(58.dp)) {
+            CoverArt(item.playlist.coverArt, Modifier.size(58.dp), sizePx = 160, shape = RoundedCornerShape(8.dp), seed = item.id)
+            item.number?.let { NumberBadge(it, Modifier.align(Alignment.TopStart).padding(4.dp)) }
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -171,6 +198,7 @@ fun PlaylistRow(
                 )
             }
         }
+        PlayCount(item, Modifier.padding(start = 12.dp))
         if (isActive) Equalizer(MaterialTheme.colorScheme.primary, isPlaying, Modifier.padding(start = 8.dp))
         if (onMore != null) {
             IconButton(onClick = onMore) {

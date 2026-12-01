@@ -1,0 +1,215 @@
+package app.musikbox.voice
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import app.musikbox.AppContainer
+import app.musikbox.MusikboxApp
+import app.musikbox.R
+import app.musikbox.ui.MainActivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.vosk.LibVosk
+import org.vosk.LogLevel
+import org.vosk.Model
+import org.vosk.Recognizer
+import java.io.File
+
+/**
+ * "Hey musikbox, play 3": the switch on Home, and what it controls. While on, [VoiceService]
+ * keeps the microphone open in the foreground (Android shows its notification and the mic
+ * indicator) and plays the saved playlist with the number it hears. Recognition runs on the
+ * phone (Vosk) and only knows the commands, so nothing else said is understood, kept or sent.
+ */
+class VoiceControl(private val context: Context, private val container: () -> AppContainer) {
+    internal val _state = MutableStateFlow<VoiceState>(VoiceState.Off)
+    val state: StateFlow<VoiceState> = _state.asStateFlow()
+
+    val hasMicrophone: Boolean
+        get() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    suspend fun setEnabled(on: Boolean) {
+        container().settings.setVoiceCommands(on)
+        if (on) start() else stop()
+    }
+
+    /** Starts listening if switched on. Call while the app is on screen: Android only lets the microphone start then. */
+    fun start() {
+        if (!container().settings.current.voiceCommands) return
+        if (!hasMicrophone) { _state.value = VoiceState.NeedsMicrophone; return }
+        runCatching { ContextCompat.startForegroundService(context, Intent(context, VoiceService::class.java)) }
+            .onFailure { _state.value = VoiceState.Failed("Couldn't start listening: ${it.message}") }
+    }
+
+    fun stop() {
+        context.stopService(Intent(context, VoiceService::class.java))
+        _state.value = VoiceState.Off
+    }
+}
+
+class VoiceService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var job: Job? = null
+    private val container get() = (application as MusikboxApp).container
+    private val voice get() = container.voice
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            scope.launch { voice.setEnabled(false) }
+            return START_NOT_STICKY
+        }
+        val started = runCatching {
+            startForeground(NOTIFICATION_ID, notification("Say \"hey musikbox, play 1\""), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        }
+        if (started.isFailure) {
+            voice._state.value = VoiceState.Failed("Open musikbox to start listening")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (job?.isActive != true) job = scope.launch(Dispatchers.IO) { run() }
+        // Not restarted by the system after being killed: the microphone may only start from the app.
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        if (voice._state.value !is VoiceState.Failed) voice._state.value = VoiceState.Off
+        super.onDestroy()
+    }
+
+    private suspend fun run() {
+        try {
+            val base = File(filesDir, "speech")
+            if (VoiceModel.installed(base) == null) set(VoiceState.Downloading(0f))
+            var lastPct = -1
+            val dir = VoiceModel.ensure(base, container.okHttp) { f ->
+                voice._state.value = VoiceState.Downloading(f)
+                val pct = f?.let { (it * 100).toInt() } ?: -1
+                if (pct / 5 != lastPct / 5) { lastPct = pct; notify(VoiceState.Downloading(f).label()!!) }
+            }
+            set(VoiceState.Starting)
+            LibVosk.setLogLevel(LogLevel.WARNINGS)
+            Model(dir.path).use { model -> listen(model) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            set(VoiceState.Failed(e.message ?: e.javaClass.simpleName))
+            withContext(Dispatchers.Main) { stopSelf() }
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission") // checked by VoiceControl.start(); a revoked grant throws and lands in run()'s catch
+    private suspend fun listen(model: Model) {
+        val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val record = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(min, SAMPLE_RATE),
+        )
+        if (record.state != AudioRecord.STATE_INITIALIZED) { record.release(); throw IllegalStateException("The microphone is busy or unavailable") }
+        val buf = ShortArray(2_000) // 125 ms
+        // Only the numbers in use are listened for: fewer look-alikes, fewer false alarms.
+        val highest = container.library.saved.map { s -> s.mapNotNull { it.number }.maxOrNull() ?: 1 }
+            .stateIn(scope, SharingStarted.Eagerly, 1)
+        var top = 0
+        var rec: Recognizer? = null
+        try {
+            record.startRecording()
+            set(VoiceState.Listening)
+            while (scope.isActive) {
+                val wanted = highest.value
+                if (wanted != top || rec == null) {
+                    rec?.close()
+                    rec = Recognizer(model, SAMPLE_RATE.toFloat(), VoiceCommands.grammar(wanted)).apply { setWords(true) }
+                    top = wanted
+                }
+                val n = record.read(buf, 0, buf.size)
+                if (n < 0) throw IllegalStateException("The microphone stopped (error $n)")
+                if (n == 0 || !rec.acceptWaveForm(buf, n)) continue
+                val number = VoiceCommands.parseResult(rec.result) ?: continue
+                heard(number)
+                rec.reset()
+            }
+        } finally {
+            rec?.close()
+            runCatching { record.stop() }
+            record.release()
+        }
+    }
+
+    private suspend fun heard(number: Int) {
+        val playlist = container.library.savedNumbered(number)
+        withContext(Dispatchers.Main) { playlist?.let { container.player.playPlaylist(it.id) } }
+        set(VoiceState.Heard(number, playlist?.name))
+        scope.launch {
+            delay(5_000)
+            if (voice._state.value is VoiceState.Heard) set(VoiceState.Listening)
+        }
+    }
+
+    private fun set(s: VoiceState) {
+        voice._state.value = s
+        s.label()?.let(::notify)
+    }
+
+    private fun notify(text: String) {
+        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(text))
+    }
+
+    private fun notification(text: String): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (nm?.getNotificationChannel(CHANNEL) == null) {
+            nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Voice commands", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Shown while musikbox listens for \"hey musikbox\""
+                setShowBadge(false)
+            })
+        }
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, VoiceService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Listening for \"hey musikbox\"")
+            .setContentText(text)
+            .setContentIntent(open)
+            .addAction(0, "Stop listening", stop)
+            .setOngoing(true)
+            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    private companion object {
+        const val SAMPLE_RATE = 16_000
+        const val NOTIFICATION_ID = 4_242
+        const val CHANNEL = "voice"
+        const val ACTION_STOP = "app.musikbox.voice.STOP"
+    }
+}

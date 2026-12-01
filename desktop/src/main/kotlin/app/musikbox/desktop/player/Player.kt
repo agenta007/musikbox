@@ -1,5 +1,7 @@
 package app.musikbox.desktop.player
 
+import app.musikbox.nerds.DeliveryInfo
+import kotlinx.serialization.json.JsonElement
 import app.musikbox.audio.EqSettings
 import app.musikbox.audio.mpvAudioFilter
 import app.musikbox.data.remote.SubsonicClient
@@ -249,11 +251,18 @@ class Player(
         }
         val song = item.song
         val br = settings.current.streamBitrate
-        val source = downloads.file(song.id)?.absolutePath
-            ?: cache.file(song.id, br)?.absolutePath
+        val downloaded = downloads.file(song.id)
+        val cached = if (downloaded == null) cache.file(song.id, br) else null
+        val source = downloaded?.absolutePath
+            ?: cached?.absolutePath
             ?: api.streamUrl(song.id, br)?.also { cache.fetch(song.id, br, it) }
         if (source == null) {
             error = "Not signed in"; publish(); return
+        }
+        origin = when {
+            downloaded != null -> Origin(DeliveryInfo.Origin.Downloaded, 0)
+            cached != null -> Origin(DeliveryInfo.Origin.StreamCache, br)
+            else -> Origin(DeliveryInfo.Origin.Server, br)
         }
         error = null
         loadedUid = item.uid
@@ -320,10 +329,20 @@ class Player(
         mpv.command("loadfile", station.url, "replace")
         mpv.setProperty("pause", false)
         paused = false
+        origin = Origin(DeliveryInfo.Origin.Radio, 0)
         radioPcm.start(station.url)
         publish()
         onTrackChanged?.invoke()
     }
+
+    /** Where the playing song or station comes from, for "Data for nerds". */
+    data class Origin(val origin: DeliveryInfo.Origin, val transcodeKbps: Int)
+
+    var origin: Origin? = null
+        private set
+
+    /** One of mpv's properties as it is now (for "Data for nerds"); null when mpv doesn't say. */
+    suspend fun mpvProperty(name: String): JsonElement? = mpv.get(name)
 
     private fun leaveRadio() {
         if (radio == null) return

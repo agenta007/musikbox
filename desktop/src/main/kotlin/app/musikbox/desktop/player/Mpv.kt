@@ -1,7 +1,9 @@
 package app.musikbox.desktop.player
 
 import app.musikbox.desktop.AppPaths
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -22,7 +24,9 @@ import java.nio.channels.AsynchronousFileChannel
 import java.nio.channels.SocketChannel
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 
 sealed interface MpvEvent {
@@ -85,6 +89,8 @@ class Mpv {
     private var channel: IpcChannel? = null
     private val writeLock = Any()
     private val json = Json { ignoreUnknownKeys = true }
+    private val requests = ConcurrentHashMap<Int, CompletableDeferred<JsonElement?>>()
+    private val nextRequest = AtomicInteger(1)
 
     private val _events = MutableSharedFlow<MpvEvent>(extraBufferCapacity = 512)
     val events: SharedFlow<MpvEvent> = _events
@@ -180,6 +186,11 @@ class Mpv {
 
     private fun handle(text: String) {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        // The answer to a get_property sent by [get]; anything else has no request_id.
+        obj["request_id"]?.jsonPrimitive?.content?.toIntOrNull()?.let { id ->
+            requests.remove(id)?.complete(obj["data"].takeIf { obj["error"]?.jsonPrimitive?.content == "success" })
+            return
+        }
         when (obj["event"]?.jsonPrimitive?.content) {
             "property-change" -> {
                 val name = obj["name"]?.jsonPrimitive?.content ?: return
@@ -215,6 +226,20 @@ class Mpv {
     }
 
     fun setProperty(name: String, value: Any?) = command("set_property", name, value)
+
+    /** A property's current value; null when mpv doesn't have it (yet) or doesn't answer. */
+    suspend fun get(name: String): JsonElement? {
+        val ch = channel ?: return null
+        val id = nextRequest.getAndIncrement()
+        val answer = CompletableDeferred<JsonElement?>()
+        requests[id] = answer
+        val msg = buildJsonObject {
+            put("command", buildJsonArray { add(JsonPrimitive("get_property")); add(JsonPrimitive(name)) })
+            put("request_id", id)
+        }.toString() + "\n"
+        synchronized(writeLock) { runCatching { ch.write(ByteBuffer.wrap(msg.toByteArray(Charsets.UTF_8))) } }
+        return withTimeoutOrNull(1_000) { answer.await() }.also { requests.remove(id) }
+    }
 
     fun stop() {
         command("quit")

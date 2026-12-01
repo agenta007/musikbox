@@ -16,7 +16,11 @@ import java.nio.ByteOrder
  * app. It reads [settings] on every buffer, so a slider moves the sound while it's dragged.
  */
 @OptIn(UnstableApi::class)
-class EqualizerProcessor(private val settings: () -> EqSettings) : BaseAudioProcessor() {
+class EqualizerProcessor(
+    /** Told the decoded format each time the chain is set up (for "Data for nerds"). */
+    private val onInputFormat: (AudioProcessor.AudioFormat) -> Unit = {},
+    private val settings: () -> EqSettings,
+) : BaseAudioProcessor() {
     private var filter: EqFilter? = null
     private var filterFor: EqSettings? = null
     private var scratch = FloatArray(0)
@@ -25,6 +29,7 @@ class EqualizerProcessor(private val settings: () -> EqSettings) : BaseAudioProc
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
+        onInputFormat(inputAudioFormat)
         return inputAudioFormat
     }
 

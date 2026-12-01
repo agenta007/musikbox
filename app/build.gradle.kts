@@ -71,6 +71,14 @@ android {
         includeInApk = false
         includeInBundle = false
     }
+    packaging {
+        jniLibs {
+            // Vosk's speech library is ~10 MB per ABI; compressed in the APK it's ~3 MB (extracted on install).
+            useLegacyPackaging = true
+            // JNA also ships ABIs no supported phone has (API 31+ means ARMv7/ARMv8/x86 only).
+            excludes += listOf("lib/mips/**", "lib/mips64/**", "lib/armeabi/**")
+        }
+    }
     lint {
         // Media3 marks much of its surface @UnstableApi; we opt in deliberately.
         disable += "UnsafeOptInUsageError"
@@ -118,6 +126,8 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
 
     implementation(libs.coil.compose)
+    // Offline speech recognition for "hey musikbox, play 3"; the model is downloaded when first switched on.
+    implementation(libs.vosk.android)
     implementation(libs.palette)
 
     testImplementation(libs.junit)

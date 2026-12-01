@@ -48,6 +48,8 @@ data class AppSettings(
     /** The radio country last opened, listed first; null: the device's country. */
     val radioCountry: String? = null,
     val pureBlack: Boolean = false,
+    /** Listen for "hey musikbox, play 3" (the saved playlist with that number). */
+    val voiceCommands: Boolean = false,
     val cacheSizeMb: Int = 2048,
     val lastSyncAt: Long = 0L,
     // ---- Device sync ----
@@ -85,6 +87,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val radioCategory = stringPreferencesKey("radio_category")
         val radioCountry = stringPreferencesKey("radio_country")
         val pureBlack = booleanPreferencesKey("pure_black")
+        val voiceCommands = booleanPreferencesKey("voice_commands")
         val cacheSize = intPreferencesKey("cache_size_mb")
         val lastSync = longPreferencesKey("last_sync")
         val deviceId = stringPreferencesKey("device_id")
@@ -133,6 +136,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             radioCategory = this[Keys.radioCategory],
             radioCountry = this[Keys.radioCountry],
             pureBlack = this[Keys.pureBlack] ?: false,
+            voiceCommands = this[Keys.voiceCommands] ?: false,
             cacheSizeMb = this[Keys.cacheSize] ?: 2048,
             lastSyncAt = this[Keys.lastSync] ?: 0L,
             deviceId = this[Keys.deviceId],
@@ -185,6 +189,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     suspend fun setAutoDownloadLiked(v: Boolean) = context.settingsDataStore.edit { it[Keys.autoDownloadLiked] = v }
     suspend fun setAutoDownloadAll(v: Boolean) = context.settingsDataStore.edit { it[Keys.autoDownload] = v }
     suspend fun setPureBlack(v: Boolean) = context.settingsDataStore.edit { it[Keys.pureBlack] = v }
+    suspend fun setVoiceCommands(v: Boolean) = context.settingsDataStore.edit { it[Keys.voiceCommands] = v }
     suspend fun setCacheSizeMb(v: Int) = context.settingsDataStore.edit { it[Keys.cacheSize] = v }
     suspend fun setLastSync(v: Long) = context.settingsDataStore.edit { it[Keys.lastSync] = v }
 }

@@ -19,7 +19,7 @@ class EqualizerProcessorTest {
     private val rate = 44_100
 
     private fun run(eq: () -> EqSettings, encoding: Int, hz: Double): Pair<DoubleArray, DoubleArray> {
-        val processor = EqualizerProcessor(eq)
+        val processor = EqualizerProcessor(settings = eq)
         processor.configure(AudioProcessor.AudioFormat(rate, 2, encoding))
         processor.flush()
         val frames = rate

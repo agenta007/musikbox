@@ -51,7 +51,10 @@ class PlaybackService : MediaSessionService() {
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .setAudioProcessors(
-                    arrayOf(EqualizerProcessor { container.equalizer.state.value }, TeeAudioProcessor(container.visualizerTap)),
+                    arrayOf(
+                        EqualizerProcessor(container.diagnostics::onDecodedFormat) { container.equalizer.state.value },
+                        TeeAudioProcessor(container.visualizerTap),
+                    ),
                 )
                 .build()
         }
@@ -71,6 +74,7 @@ class PlaybackService : MediaSessionService() {
 
         player.addListener(Scrobbler(player, container.api, scope) { container.library.countPlay(it) })
         player.addListener(SkipUnplayable(player))
+        player.addAnalyticsListener(container.diagnostics)
 
         val activityIntent = PendingIntent.getActivity(
             this, 0,

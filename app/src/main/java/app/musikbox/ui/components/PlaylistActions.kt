@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,12 @@ fun PlaylistActionsSheet(item: PlaylistItem, onOpen: () -> Unit, onDismiss: () -
     fun act(block: suspend () -> Unit) {
         onDismiss()
         container.scope.launch { block() }
+    }
+
+    var renumbering by remember { mutableStateOf(false) }
+    if (renumbering) {
+        RenumberDialog(item, onDismiss)
+        return
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
@@ -110,6 +117,9 @@ fun PlaylistActionsSheet(item: PlaylistItem, onOpen: () -> Unit, onDismiss: () -
                     if (item.isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     if (item.isFavorite) "Remove from saved" else "Save playlist",
                 ) { act { library.toggleFavorite(item.id) } }
+            }
+            item.number?.let { n ->
+                SheetRow(Icons.Rounded.Mic, "Change number", subtitle = "\"Hey musikbox, play $n\" plays it") { renumbering = true }
             }
             SheetRow(Icons.AutoMirrored.Rounded.QueueMusic, "Open playlist") { onDismiss(); onOpen() }
         }

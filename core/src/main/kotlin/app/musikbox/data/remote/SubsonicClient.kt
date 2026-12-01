@@ -76,6 +76,10 @@ class SubsonicClient(
             listOf("query" to query, "songCount" to "$count", "albumCount" to "0", "artistCount" to "0"),
         ).searchResult3?.song.orEmpty().filterNot { it.isDir }
 
+    /** One song with everything the server knows about its file (sample rate, bit depth, ReplayGain…). */
+    suspend fun getSong(id: String): SongDto =
+        call("getSong", listOf("id" to id)).song ?: throw IOException("The server doesn't know this song")
+
     suspend fun star(songId: String) { call("star", listOf("id" to songId)) }
     suspend fun unstar(songId: String) { call("unstar", listOf("id" to songId)) }
 

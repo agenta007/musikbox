@@ -2,6 +2,7 @@ package app.musikbox
 
 import app.musikbox.data.PlaylistSort
 import app.musikbox.data.PlaylistSortFields
+import app.musikbox.data.playCountText
 import app.musikbox.data.playlistPlays
 import app.musikbox.data.sortedForPlaylists
 import org.junit.After
@@ -77,6 +78,13 @@ class PlaylistSortTest {
         val names = { r: Boolean -> lists.sortedForPlaylists(PlaylistSort.Plays, r) { it }.map { it.name } }
         assertEquals(listOf("Car", "Abba", "Gym", "Sleep"), names(false)) // 130, 123 = 123 ties by name, 0
         assertEquals(listOf("Sleep", "Abba", "Gym", "Car"), names(true))
+    }
+
+    @Test fun playCountLabel() {
+        assertEquals(null, playCountText(serverPlays = null, localPlays = 0)) // not counted yet
+        assertEquals("0", playCountText(serverPlays = 0, localPlays = 0))
+        assertEquals("3", playCountText(serverPlays = null, localPlays = 3))
+        assertEquals("12,345", playCountText(serverPlays = 12_340, localPlays = 5))
     }
 
     @Test fun storedNames() {

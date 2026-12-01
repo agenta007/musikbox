@@ -99,6 +99,8 @@ fun rememberPlaylistMenu(): (PlaylistItem) -> List<ContextMenuItem> {
     val snackbar = LocalSnackbar.current
     val settings by c.settings.state.collectAsState()
     val rules = DownloadRules(settings.autoDownloadAll, settings.autoDownloadSaved, settings.autoDownloadLiked)
+    var renumbering by remember { mutableStateOf<PlaylistItem?>(null) }
+    renumbering?.let { p -> RenumberDialog(p) { renumbering = null } }
     return remember(rules) {
         { item ->
             buildList {
@@ -120,6 +122,7 @@ fun rememberPlaylistMenu(): (PlaylistItem) -> List<ContextMenuItem> {
                         c.library.toggleFavorite(item.id)
                     })
                 }
+                item.number?.let { n -> add(ContextMenuItem("Change number ($n)…") { renumbering = item }) }
                 add(ContextMenuItem("Open") { nav.go(Screen.Playlist(item.id)) })
             }
         }

@@ -7,6 +7,7 @@ import app.musikbox.data.local.PlaylistTrack
 import app.musikbox.data.local.SongEntity
 import app.musikbox.data.local.TrackRef
 import app.musikbox.sync.PrefRecord
+import app.musikbox.voice.PlaylistNumbers
 import app.musikbox.data.remote.SubsonicClient
 import app.musikbox.data.settings.SettingsStore
 import app.musikbox.playback.OfflineManager
@@ -151,22 +152,28 @@ class LibraryRepository(
 
     /** Liked list = the server's ⭐ songs, newest first. Cheap: one request. */
     suspend fun syncLiked(): Result<Unit> = runCatching {
-        val songs = api.getStarred2().song.filterNot { it.isDir }.sortedByDescending { it.starred ?: "" }.map { it.toEntity() }
+        val starred = api.getStarred2().song.filterNot { it.isDir }
+        val songs = starred.sortedByDescending { it.starred ?: "" }.map { it.toEntity() }
         val before = trackDao.getTracks(LIKED_PLAYLIST_ID).map { it.song.id }
         trackDao.replaceLiked(LIKED_PLAYLIST_ID, songs)
-        upsertLikedEntity(songs)
+        upsertLikedEntity(songs, serverPlays = starred.sumOf { it.playCount })
+        // The server's counts now include what was played from it here.
+        playlistDao.getPrefs(LIKED_PLAYLIST_ID)?.takeIf { it.localPlays != 0 }?.let { playlistDao.upsertPrefs(it.copy(localPlays = 0)) }
         if (songs.map { it.id } != before && inDownloadList(LIKED_PLAYLIST_ID, prefs(LIKED_PLAYLIST_ID).offline, false, settings.current.downloadRules)) {
             reconcileDownloads("liked songs changed")
         }
     }
 
-    private suspend fun upsertLikedEntity(songs: List<SongEntity>) {
+    /** [serverPlays]: the songs' summed server play counts; null keeps the last known total (a local ⭐ toggle). */
+    private suspend fun upsertLikedEntity(songs: List<SongEntity>, serverPlays: Long? = null) {
+        val plays = serverPlays ?: playlistDao.get(LIKED_PLAYLIST_ID)?.serverPlays
         playlistDao.upsert(
             listOf(
                 PlaylistEntity(
                     id = LIKED_PLAYLIST_ID, name = LIKED_PLAYLIST_NAME, comment = null, owner = null, isPublic = false,
                     songCount = songs.size, durationSec = songs.sumOf { it.durationSec.toLong() },
                     coverArt = songs.firstOrNull()?.coverArt, created = null, changed = null, tracksSyncedChanged = "",
+                    serverPlays = plays,
                 ),
             ),
         )
@@ -275,8 +282,33 @@ class LibraryRepository(
             lastPlayedAt = p.lastPlayedAt ?: 0,
             offline = p.offline,
             offlineAt = p.offlineChangedAt,
+            number = p.number,
+            numberAt = p.numberChangedAt,
         )
     }
+
+    /** Give every saved playlist a number and free the unsaved ones' (see [PlaylistNumbers]). */
+    suspend fun fixNumbers() = numbersMutex.withLock {
+        val known = playlistDao.getAll().map { it.id }.toSet()
+        val fixes = PlaylistNumbers.numberFixes(syncRecords(), known, System.currentTimeMillis())
+        if (fixes.isNotEmpty()) applyNumbers(fixes)
+    }
+
+    /** "Hey musikbox, play [n]" plays [playlistId] from now on; the playlist that had [n] takes its old number. */
+    suspend fun renumber(playlistId: String, n: Int) {
+        numbersMutex.withLock { applyNumbers(PlaylistNumbers.renumber(syncRecords(), playlistId, n, System.currentTimeMillis())) }
+        fixNumbers()
+    }
+
+    private suspend fun applyNumbers(records: Map<String, PrefRecord>) {
+        val before = playlistDao.allPrefs().associateBy { it.playlistId }
+        playlistDao.upsertPrefs(records.map { (id, r) -> (before[id] ?: PlaylistPrefs(id)).copy(number = r.number, numberChangedAt = r.numberAt) })
+    }
+
+    private val numbersMutex = Mutex()
+
+    /** The saved playlist voice commands call [n]. */
+    suspend fun savedNumbered(n: Int): PlaylistItem? = saved.first().firstOrNull { it.number == n }
 
     /** Apply records merged from another device (keeping their timestamps), then fix up downloads. */
     suspend fun applySyncedPrefs(changes: Map<String, PrefRecord>) {
@@ -291,6 +323,8 @@ class LibraryRepository(
                     lastPlayedAt = r.lastPlayedAt.takeIf { it > 0 } ?: old.lastPlayedAt,
                     offline = r.offline,
                     offlineChangedAt = r.offlineAt,
+                    number = r.number,
+                    numberChangedAt = r.numberAt,
                 )
             },
         )

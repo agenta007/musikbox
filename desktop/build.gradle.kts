@@ -40,6 +40,8 @@ dependencies {
     implementation(libs.coil3.network.okhttp)
     implementation(libs.dbus.java.core)
     implementation(libs.dbus.java.unixsocket)
+    // Offline speech recognition for "hey musikbox, play 3" (bundles libvosk for Linux/Windows/macOS).
+    implementation(libs.vosk)
     runtimeOnly(libs.slf4j.nop)
     testImplementation(libs.junit)
 }
