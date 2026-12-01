@@ -4,7 +4,7 @@ import app.musikbox.data.LIKED_PLAYLIST_ID
 import app.musikbox.sync.PrefRecord
 
 /**
- * Every saved playlist carries a number, so "hey musikbox, play 3" knows what to play.
+ * Every saved playlist carries a number, so "play 3" knows what to play.
  * Numbers stay put: a playlist keeps its number until it is unsaved or renumbered by hand,
  * and a newly saved playlist takes the lowest free one. They sync with the other prefs, so
  * the phone and the computer agree.

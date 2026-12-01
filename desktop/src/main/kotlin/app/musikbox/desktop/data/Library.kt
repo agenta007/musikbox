@@ -267,7 +267,7 @@ class Library(
         if (fixes.isNotEmpty()) applyNumbers(fixes)
     }
 
-    /** "Hey musikbox, play [n]" plays [id] from now on; the playlist that had [n] takes [id]'s old number. */
+    /** "Play [n]" plays [id] from now on; the playlist that had [n] takes [id]'s old number. */
     fun renumber(id: String, n: Int) {
         applyNumbers(PlaylistNumbers.renumber(syncRecords(), id, n, System.currentTimeMillis()))
         fixNumbers()

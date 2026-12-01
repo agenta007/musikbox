@@ -30,7 +30,7 @@ import javax.sound.sampled.DataLine
 import javax.sound.sampled.TargetDataLine
 
 /**
- * "Hey musikbox, play 3": listens to the microphone while switched on and plays the saved
+ * "Play 3": listens to the microphone while switched on and plays the saved
  * playlist with that number. Recognition runs offline (Vosk) and only knows the commands, so
  * nothing else that is said is understood, kept or sent anywhere.
  */

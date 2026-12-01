@@ -40,7 +40,7 @@ data class DesktopSettings(
     /** Now Playing shows lyrics instead of the queue. */
     val showLyrics: Boolean = false,
     val pureBlack: Boolean = false,
-    /** Listen for "hey musikbox, play 3" (the saved playlist with that number). */
+    /** Listen for "play 3" (the saved playlist with that number). */
     val voiceCommands: Boolean = false,
     val cacheSizeMb: Int = 2048,
     val lastSyncAt: Long = 0L,

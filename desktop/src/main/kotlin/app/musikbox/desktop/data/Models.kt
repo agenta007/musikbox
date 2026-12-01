@@ -76,7 +76,7 @@ data class PlaylistItem(val playlist: Playlist, val prefs: Prefs) {
     val isFavorite get() = prefs.isFavorite
     val offline get() = prefs.offline
     val lastPlayedAt get() = prefs.lastPlayedAt
-    /** "Hey musikbox, play [number]"; null unless saved. */
+    /** "Play [number]" plays it; null unless saved. */
     val number: Int? get() = prefs.number.takeIf { it > 0 && prefs.isFavorite }
     /** For "Most played". */
     val plays get() = app.musikbox.data.playlistPlays(playlist.serverPlays, prefs.localPlays)

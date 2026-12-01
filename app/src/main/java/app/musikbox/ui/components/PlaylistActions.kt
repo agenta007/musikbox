@@ -119,7 +119,7 @@ fun PlaylistActionsSheet(item: PlaylistItem, onOpen: () -> Unit, onDismiss: () -
                 ) { act { library.toggleFavorite(item.id) } }
             }
             item.number?.let { n ->
-                SheetRow(Icons.Rounded.Mic, "Change number", subtitle = "\"Hey musikbox, play $n\" plays it") { renumbering = true }
+                SheetRow(Icons.Rounded.Mic, "Change number", subtitle = "\"Play $n\" plays it") { renumbering = true }
             }
             SheetRow(Icons.AutoMirrored.Rounded.QueueMusic, "Open playlist") { onDismiss(); onOpen() }
         }

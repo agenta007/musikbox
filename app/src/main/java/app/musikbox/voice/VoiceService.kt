@@ -43,7 +43,7 @@ import org.vosk.Recognizer
 import java.io.File
 
 /**
- * "Hey musikbox, play 3": the switch on Home, and what it controls. While on, [VoiceService]
+ * "Play 3": the switch on Home, and what it controls. While on, [VoiceService]
  * keeps the microphone open in the foreground (Android shows its notification and the mic
  * indicator) and plays the saved playlist with the number it hears. Recognition runs on the
  * phone (Vosk) and only knows the commands, so nothing else said is understood, kept or sent.
@@ -88,7 +88,7 @@ class VoiceService : Service() {
             return START_NOT_STICKY
         }
         val started = runCatching {
-            startForeground(NOTIFICATION_ID, notification("Say \"hey musikbox, play 1\""), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            startForeground(NOTIFICATION_ID, notification("Say \"play 1\""), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         }
         if (started.isFailure) {
             voice._state.value = VoiceState.Failed("Open musikbox to start listening")
@@ -188,7 +188,7 @@ class VoiceService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm?.getNotificationChannel(CHANNEL) == null) {
             nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Voice commands", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shown while musikbox listens for \"hey musikbox\""
+                description = "Shown while musikbox listens for voice commands"
                 setShowBadge(false)
             })
         }
@@ -196,7 +196,7 @@ class VoiceService : Service() {
         val stop = PendingIntent.getService(this, 1, Intent(this, VoiceService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Listening for \"hey musikbox\"")
+            .setContentTitle("Listening for voice commands")
             .setContentText(text)
             .setContentIntent(open)
             .addAction(0, "Stop listening", stop)

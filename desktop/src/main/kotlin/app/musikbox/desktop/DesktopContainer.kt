@@ -89,7 +89,7 @@ class DesktopContainer {
             onFailure = { it.message ?: "Couldn't start a radio" },
         )
 
-    /** "Hey musikbox, play 3". */
+    /** Voice commands: "play 3". */
     val voice = app.musikbox.desktop.player.VoiceControl(settings, library, player, okHttp, scope)
 
     val syncHost = DesktopSyncHost(settings, library, player)

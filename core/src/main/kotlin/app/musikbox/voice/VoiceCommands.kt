@@ -9,40 +9,41 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * "Hey musikbox, play three": the phrases the offline recogniser listens for, and how its
- * answers become a playlist number. The recogniser only knows English dictionary words, so
- * the app's name is spelled "music box" — which is how it's said anyway.
+ * "Play three": the phrases the offline recogniser listens for, and how its answers become a
+ * playlist number. Only "play" followed by a number counts, and it must end what was said.
  */
 object VoiceCommands {
-    const val WAKE = "hey music box"
-
-    /** What the recogniser may hear: every command for 1..[max], or "[unk]" for anything else. */
+    /** What the recogniser may hear: "play 1".."play [max]", or "[unk]" for anything else. */
     fun grammar(max: Int): String {
         val top = max.coerceIn(1, PlaylistNumbers.MAX)
-        val phrases = (1..top).flatMap { n -> val w = words(n); listOf("$WAKE play $w", "music box play $w") }
-        return (phrases + "[unk]").joinToString(",", "[", "]") { "\"$it\"" }
+        return ((1..top).map { "play ${words(it)}" } + "[unk]").joinToString(",", "[", "]") { "\"$it\"" }
     }
 
     /**
      * The number in a final recogniser result (Vosk JSON with per-word confidence), or null
-     * when it isn't a command or any word was a guess below [minConfidence].
+     * when it isn't a command or "play" or the number was a guess below [minConfidence].
      */
     fun parseResult(json: String, minConfidence: Double = 0.75): Int? {
         val o = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return null
-        val text = o["text"]?.jsonPrimitive?.contentOrNull ?: return null
-        val n = parse(text) ?: return null
-        val confs = (o["result"] as? JsonArray)?.mapNotNull {
-            (it as? JsonObject)?.get("conf")?.jsonPrimitive?.doubleOrNull
-        }.orEmpty()
-        return n.takeIf { confs.all { c -> c >= minConfidence } }
+        val words = (o["result"] as? JsonArray)?.mapNotNull { w ->
+            val obj = w as? JsonObject ?: return@mapNotNull null
+            val word = obj["word"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            word to (obj["conf"]?.jsonPrimitive?.doubleOrNull ?: 1.0)
+        }
+        if (words == null) return parse(o["text"]?.jsonPrimitive?.contentOrNull ?: return null)
+        val i = words.indexOfLast { it.first == "play" }
+        if (i < 0) return null
+        val command = words.drop(i)
+        if (command.any { it.second < minConfidence }) return null
+        return number(command.drop(1).map { it.first })
     }
 
-    /** "hey music box play twenty one" → 21. */
+    /** "play twenty one" → 21; "play" must be followed by the number and nothing else. */
     fun parse(text: String): Int? {
         val t = text.lowercase().split(' ').filter { it.isNotBlank() }
-        val i = t.windowed(3).indexOfFirst { it == listOf("music", "box", "play") }
+        val i = t.lastIndexOf("play")
         if (i < 0) return null
-        return number(t.drop(i + 3))
+        return number(t.drop(i + 1))
     }
 
     fun words(n: Int): String = when {

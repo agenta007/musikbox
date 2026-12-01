@@ -108,7 +108,7 @@ class AppContainer(context: Context) {
 
     val player = PlayerConnection(appContext, library, queueStore, scope)
 
-    /** "Hey musikbox, play 3". */
+    /** Voice commands: "play 3". */
     val voice = app.musikbox.voice.VoiceControl(appContext) { this }
 
     val discover = DiscoverModel(DiscoverEngine(api), scope)

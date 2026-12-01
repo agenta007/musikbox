@@ -294,7 +294,7 @@ class LibraryRepository(
         if (fixes.isNotEmpty()) applyNumbers(fixes)
     }
 
-    /** "Hey musikbox, play [n]" plays [playlistId] from now on; the playlist that had [n] takes its old number. */
+    /** "Play [n]" plays [playlistId] from now on; the playlist that had [n] takes its old number. */
     suspend fun renumber(playlistId: String, n: Int) {
         numbersMutex.withLock { applyNumbers(PlaylistNumbers.renumber(syncRecords(), playlistId, n, System.currentTimeMillis())) }
         fixNumbers()

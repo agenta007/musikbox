@@ -57,20 +57,23 @@ class VoiceTest {
     @Test fun phrases() {
         assertEquals("twenty one", VoiceCommands.words(21))
         assertEquals("forty", VoiceCommands.words(40))
-        assertEquals(3, VoiceCommands.parse("hey music box play three"))
-        assertEquals(21, VoiceCommands.parse("music box play twenty one"))
-        assertEquals(90, VoiceCommands.parse("hey music box play ninety"))
-        assertNull(VoiceCommands.parse("hey music box play"))
-        assertNull(VoiceCommands.parse("play three"))
-        assertNull(VoiceCommands.parse("hey music box play one two three"))
+        assertEquals(3, VoiceCommands.parse("play three"))
+        assertEquals(21, VoiceCommands.parse("play twenty one"))
+        assertEquals(90, VoiceCommands.parse("[unk] play ninety"))
+        assertNull(VoiceCommands.parse("play"))
+        assertNull(VoiceCommands.parse("three"))
+        assertNull(VoiceCommands.parse("play three [unk]"))
+        assertNull(VoiceCommands.parse("play one two three"))
         val g = VoiceCommands.grammar(12)
-        assertTrue(g, "\"hey music box play twelve\"" in g && "\"[unk]\"" in g && "thirteen" !in g)
+        assertTrue(g, "\"play twelve\"" in g && "\"[unk]\"" in g && "thirteen" !in g && "music" !in g)
     }
 
     @Test fun confidentResultsOnly() {
-        val sure = """{"result":[{"conf":1.0,"word":"hey"},{"conf":0.93,"word":"music"},{"conf":1.0,"word":"box"},{"conf":0.98,"word":"play"},{"conf":0.9,"word":"seven"}],"text":"hey music box play seven"}"""
+        val sure = """{"result":[{"conf":1.0,"word":"[unk]"},{"conf":0.98,"word":"play"},{"conf":0.9,"word":"seven"}],"text":"[unk] play seven"}"""
         assertEquals(7, VoiceCommands.parseResult(sure))
         assertNull(VoiceCommands.parseResult(sure.replace("0.9,", "0.4,")))
+        assertEquals("only play and the number need to be sure", 7, VoiceCommands.parseResult(sure.replace("""1.0,"word":"[unk]"""", """0.2,"word":"[unk]"""")))
+        assertNull(VoiceCommands.parseResult("""{"result":[{"conf":1.0,"word":"play"},{"conf":1.0,"word":"two"},{"conf":1.0,"word":"[unk]"}],"text":"play two [unk]"}"""))
         assertNull(VoiceCommands.parseResult("""{"text":""}"""))
         assertNull(VoiceCommands.parseResult("""{"text":"[unk]"}"""))
     }

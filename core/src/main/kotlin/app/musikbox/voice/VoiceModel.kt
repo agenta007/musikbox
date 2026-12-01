@@ -30,7 +30,7 @@ fun VoiceState.label(): String? = when (this) {
     VoiceState.NeedsMicrophone -> "Needs microphone access"
     is VoiceState.Downloading -> "Downloading speech model" + (fraction?.let { " ${(it * 100).toInt()}%" } ?: "…")
     VoiceState.Starting -> "Starting…"
-    VoiceState.Listening -> "Say \"hey musikbox, play 1\""
+    VoiceState.Listening -> "Listening · say \"play 1\""
     is VoiceState.Heard -> if (playlist != null) "Playing $number · $playlist" else "No saved playlist has number $number"
     is VoiceState.Failed -> message
 }

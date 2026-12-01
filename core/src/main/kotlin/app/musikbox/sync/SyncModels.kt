@@ -16,7 +16,7 @@ data class PrefRecord(
     /** In the download list. Only exchanged when both devices share their download list. */
     val offline: Boolean = false,
     val offlineAt: Long = 0,
-    /** The saved playlist's number for voice commands ("hey musikbox, play 3"); 0 = none. */
+    /** The saved playlist's number for voice commands ("play 3"); 0 = none. */
     val number: Int = 0,
     val numberAt: Long = 0,
 )

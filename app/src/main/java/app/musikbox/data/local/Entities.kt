@@ -87,7 +87,7 @@ data class PlaylistItem(
     val numberRaw: Int = 0,
 ) {
     val id get() = playlist.id
-    /** "Hey musikbox, play [number]"; null unless saved. */
+    /** "Play [number]" plays it; null unless saved. */
     val number: Int? get() = numberRaw.takeIf { it > 0 && isFavorite }
     val name get() = playlist.name
     /** For "Most played". */
