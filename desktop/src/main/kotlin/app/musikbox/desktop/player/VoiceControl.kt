@@ -108,6 +108,11 @@ class VoiceControl(
     }
 
     private suspend fun heard(command: VoiceCommand) {
+        if (command == VoiceCommand.Exit) {
+            // Like the switch: off, and the microphone closed. This cancels the listening loop itself.
+            withContext(Dispatchers.Main) { setEnabled(false) }
+            return
+        }
         val message = withContext(Dispatchers.Main) { perform(command) }
         _state.value = VoiceState.Heard(message)
         scope.launch {
@@ -150,6 +155,9 @@ class VoiceControl(
             player.toggleShuffle()
             if (player.state.value.shuffle) "Shuffle on" else "Shuffle off"
         }
+        VoiceCommand.Next -> { player.next(); "Next" }
+        VoiceCommand.Back -> { player.previousTrack(); "Back" }
+        VoiceCommand.Exit -> "Voice commands off"
     }
 
     /**

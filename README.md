@@ -90,6 +90,8 @@ Navidrome provides the raw material but has no recommender of its own: play coun
   - **"stop"** and **"start"**: pause and carry on.
   - **"volume 40"**: 0 to 100 percent. On Android this is the phone's media volume.
   - **"loop"** (the whole queue), **"repeat"** (this song) and **"shuffle"**. Say it again to turn it off.
+  - **"next"** and **"back"** (or **"previous"**): the next or previous song, or station on the radio.
+  - **"exit"**: stop listening, like turning the switch off.
 
   A command counts only on its own, after a short pause, so "don't stop me now" in a song or "let's play some music" in a conversation doesn't trigger anything. A newly saved playlist or station takes the lowest free number, and the numbers sync between your devices. To change one, use **Change number** in a playlist's menu, or click (Android: tap or long-press) a station's number. If another one already has that number, musikbox names it and asks before swapping the two. Speech is recognised offline on your phone or computer by [Vosk](https://alphacephei.com/vosk/), and only these commands are understood, so nothing you say is stored or sent anywhere. The first time you turn it on, the app downloads the English speech model once (about 40 MB) from alphacephei.com. While it's on, Android shows a notification and the microphone indicator, and listening uses some battery.
 

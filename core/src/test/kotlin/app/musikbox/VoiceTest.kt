@@ -70,6 +70,11 @@ class VoiceTest {
         assertEquals(VoiceCommand.Loop, VoiceCommands.parse("loop"))
         assertEquals(VoiceCommand.Repeat, VoiceCommands.parse("repeat"))
         assertEquals(VoiceCommand.Shuffle, VoiceCommands.parse("shuffle"))
+        assertEquals(VoiceCommand.Exit, VoiceCommands.parse("exit"))
+        assertEquals(VoiceCommand.Next, VoiceCommands.parse("next"))
+        assertEquals(VoiceCommand.Back, VoiceCommands.parse("back"))
+        assertEquals(VoiceCommand.Back, VoiceCommands.parse("previous"))
+        assertNull(VoiceCommands.parse("exit now"))
         assertNull(VoiceCommands.parse("play"))
         assertNull(VoiceCommands.parse("play zero"))
         assertNull(VoiceCommands.parse("three"))
@@ -101,6 +106,8 @@ class VoiceTest {
         // "don't stop": no pause between the lyric and "stop".
         assertNull(VoiceCommands.parseResult(result(Triple("[unk]", 1.0, 0.0 to 0.42), Triple("stop", 0.97, 0.45 to 0.8))))
         assertEquals(VoiceCommand.Stop, VoiceCommands.parseResult(result(Triple("[unk]", 1.0, 0.0 to 0.42), Triple("stop", 0.97, 0.9 to 1.2))))
+        // "come back later" misheard as "come play two", a quarter of a second apart.
+        assertNull(VoiceCommands.parseResult(result(Triple("come", 1.0, 0.42 to 0.78), Triple("play", 1.0, 1.02 to 1.29), Triple("two", 1.0, 1.29 to 1.5))))
         assertEquals(VoiceCommand.Stop, VoiceCommands.parseResult(result(Triple("stop", 0.97, 0.3 to 0.6))))
     }
 

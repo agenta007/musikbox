@@ -447,6 +447,16 @@ class Player(
         advance(play = true)
     }
 
+    /** The song (or station) before, even well into this one: what "back" means when said. */
+    fun previousTrack() {
+        radio?.let { tuneTo(it.index - 1); return }
+        if (current() == null) return
+        if (pos == 0 && repeat != Repeat.All) { seekTo(0); return }
+        scrobbleLeaving(auto = false)
+        pos = if (pos > 0) pos - 1 else order.lastIndex
+        current()?.let { load(it, play = true) }
+    }
+
     fun previous() {
         radio?.let { tuneTo(it.index - 1); return }
         val cur = current() ?: return

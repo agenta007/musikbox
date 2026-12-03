@@ -171,6 +171,11 @@ class VoiceService : Service() {
     }
 
     private suspend fun heard(command: VoiceCommand) {
+        if (command == VoiceCommand.Exit) {
+            // Like the switch: off, the service and its notification gone, the microphone free.
+            withContext(Dispatchers.Main) { voice.setEnabled(false) }
+            return
+        }
         set(VoiceState.Heard(perform(command)))
         scope.launch {
             delay(5_000)
@@ -221,6 +226,9 @@ class VoiceService : Service() {
                 withContext(Dispatchers.Main) { player.setShuffle(on) }
                 if (on) "Shuffle on" else "Shuffle off"
             }
+            VoiceCommand.Next -> { withContext(Dispatchers.Main) { player.next() }; "Next" }
+            VoiceCommand.Back -> { withContext(Dispatchers.Main) { player.previousItem() }; "Back" }
+            VoiceCommand.Exit -> "Voice commands off"
         }
     }
 

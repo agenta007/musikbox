@@ -26,6 +26,12 @@ sealed interface VoiceCommand {
     data object Repeat : VoiceCommand
     /** "shuffle": shuffle on (again: off). */
     data object Shuffle : VoiceCommand
+    /** "next": the next song, or the next station on the radio. */
+    data object Next : VoiceCommand
+    /** "back" or "previous": the song before (not back to the start of this one), or the station before. */
+    data object Back : VoiceCommand
+    /** "exit": stop listening, as the switch on Home does. */
+    data object Exit : VoiceCommand
 }
 
 /**
@@ -37,7 +43,8 @@ object VoiceCommands {
     const val MAX_VOLUME = 100
 
     private val WORDS = mapOf("stop" to VoiceCommand.Stop, "start" to VoiceCommand.Start, "loop" to VoiceCommand.Loop,
-        "repeat" to VoiceCommand.Repeat, "shuffle" to VoiceCommand.Shuffle)
+        "repeat" to VoiceCommand.Repeat, "shuffle" to VoiceCommand.Shuffle, "exit" to VoiceCommand.Exit,
+        "next" to VoiceCommand.Next, "back" to VoiceCommand.Back, "previous" to VoiceCommand.Back)
 
     /**
      * What the recogniser may hear: "play 1".."play [playlists]", "radio 1".."radio [stations]",
@@ -64,7 +71,7 @@ object VoiceCommands {
      * null when it isn't one, a word of it was a guess below [minConfidence], or it ran straight on
      * from other speech (less than [minPause] seconds after the word before).
      */
-    fun parseResult(json: String, minConfidence: Double = 0.75, minPause: Double = 0.2): VoiceCommand? {
+    fun parseResult(json: String, minConfidence: Double = 0.75, minPause: Double = 0.35): VoiceCommand? {
         val o = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return null
         val words = (o["result"] as? JsonArray)?.mapNotNull { w ->
             val obj = w as? JsonObject ?: return@mapNotNull null
@@ -138,6 +145,8 @@ object VoiceCommands {
         the their them then there these they thing think this those through time to today together tonight too turn
         two up us very wait want was way we well went were what when where which while who why will wish with without
         won't world would yeah yes yet you you're your always baby dance heart girl boy hey time high low louder quiet
+        exist existing excellent except expect extra exciting excuse exercise exact exactly text sex six
+        black pack
         """.trim().split(Regex("\\s+")).distinct().filter { it !in WORDS && it !in SOUNDS_LIKE_A_COMMAND }
     }
 

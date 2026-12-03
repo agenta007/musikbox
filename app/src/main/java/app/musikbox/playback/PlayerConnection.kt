@@ -260,6 +260,8 @@ class PlayerConnection(
 
     fun next() = withController { it.seekToNext() }
     fun previous() = withController { it.seekToPrevious() }
+    /** The item before, even well into this one: what "back" means when said. */
+    fun previousItem() = withController { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0) }
     fun seekTo(ms: Long) = withController { it.seekTo(ms) }
     fun skipTo(index: Int) = withController { c ->
         c.seekToDefaultPosition(index)
