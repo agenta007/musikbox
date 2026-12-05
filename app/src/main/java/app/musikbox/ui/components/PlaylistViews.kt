@@ -50,8 +50,10 @@ fun RecentPlaylistCard(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    /** Double-tap: start playing. Non-null makes a single tap wait out the double-tap time. */
+    onDoubleClick: (() -> Unit)? = null,
 ) {
-    Column(modifier.width(164.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onOpen, onLongClick = onLongClick)) {
+    Column(modifier.width(164.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onOpen, onLongClick = onLongClick, onDoubleClick = onDoubleClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             CoverArt(
                 item.playlist.coverArt,
@@ -97,6 +99,14 @@ fun RecentPlaylistCard(
             )
             PlayCount(item, Modifier.padding(start = 6.dp))
         }
+        // Always there, so the carousel's cards line up while sizes are still unknown.
+        Text(
+            item.size?.label.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
     }
 }
 
@@ -122,13 +132,15 @@ fun FavoriteTile(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    /** Double-tap: start playing. Non-null makes a single tap wait out the double-tap time. */
+    onDoubleClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier
             .height(60.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onDoubleClick = onDoubleClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(60.dp)) {
@@ -158,11 +170,13 @@ fun PlaylistRow(
     modifier: Modifier = Modifier,
     /** Non-null shows a ⋮ button (and long-press) for playlist actions. */
     onMore: (() -> Unit)? = null,
+    /** Double-tap: start playing. */
+    onDoubleClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onMore)
+            .combinedClickable(onClick = onClick, onLongClick = onMore, onDoubleClick = onDoubleClick)
             .padding(start = 20.dp, end = if (onMore != null) 4.dp else 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -192,6 +206,7 @@ fun PlaylistRow(
                     buildString {
                         append(songsLabel(item.playlist.songCount))
                         if (item.playlist.durationSec > 0) append(" · ").append(formatLongDuration(item.playlist.durationSec))
+                        item.size?.let { append(" · ").append(it.label) }
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -9,8 +9,13 @@ import kotlinx.coroutines.flow.Flow
 
 private const val PLAYLIST_SELECT =
     "SELECT p.*, IFNULL(pr.isFavorite, 0) AS isFavorite, pr.lastPlayedAt AS lastPlayedAt, " +
-        "IFNULL(pr.offline, 0) AS offline, IFNULL(pr.localPlays, 0) AS localPlays, IFNULL(pr.number, 0) AS numberRaw " +
-        "FROM playlists p LEFT JOIN playlist_prefs pr ON pr.playlistId = p.id"
+        "IFNULL(pr.offline, 0) AS offline, IFNULL(pr.localPlays, 0) AS localPlays, IFNULL(pr.number, 0) AS numberRaw, " +
+        "IFNULL(sz.knownBytes, 0) AS sizeKnownBytes, IFNULL(sz.knownCount, 0) AS sizeKnownCount " +
+        "FROM playlists p LEFT JOIN playlist_prefs pr ON pr.playlistId = p.id " +
+        // Its songs' file sizes added up, and how many songs had one.
+        "LEFT JOIN (SELECT t.playlistId AS sizePlaylistId, SUM(s.sizeBytes) AS knownBytes, COUNT(*) AS knownCount " +
+        "FROM playlist_tracks t JOIN songs s ON s.id = t.songId WHERE s.sizeBytes > 0 GROUP BY t.playlistId) sz " +
+        "ON sz.sizePlaylistId = p.id"
 
 @Dao
 interface PlaylistDao {

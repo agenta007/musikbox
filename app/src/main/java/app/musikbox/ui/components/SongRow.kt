@@ -115,12 +115,21 @@ fun SongRow(
                 )
             }
         }
-        Text(
-            formatTrackTime(song.durationSec * 1000L),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp),
-        )
+        Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+            Text(
+                formatTrackTime(song.durationSec * 1000L),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            song.sizeBytes?.takeIf { it > 0 }?.let {
+                Text(
+                    formatBytes(it),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                )
+            }
+        }
         SongMenu(song, actions)
     }
 }

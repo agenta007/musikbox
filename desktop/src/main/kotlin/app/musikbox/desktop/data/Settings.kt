@@ -45,6 +45,10 @@ data class DesktopSettings(
     val pureBlack: Boolean = false,
     /** Listen for "play 3" (the saved playlist with that number). */
     val voiceCommands: Boolean = false,
+    /** Seconds the next song overlaps the end of the one before; 0 = off (see [app.musikbox.audio.Crossfade]). */
+    val crossfadeSeconds: Int = 0,
+    /** Keyboard shortcuts by action name; null or a missing action: the defaults (see [app.musikbox.desktop.ui.Shortcuts]). */
+    val shortcuts: Map<String, List<app.musikbox.desktop.ui.KeyCombo>>? = null,
     val cacheSizeMb: Int = 2048,
     val lastSyncAt: Long = 0L,
     val volume: Int = 80,

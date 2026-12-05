@@ -2,6 +2,7 @@ package app.musikbox.desktop.player
 
 import app.musikbox.nerds.DeliveryInfo
 import kotlinx.serialization.json.JsonElement
+import app.musikbox.audio.Crossfade
 import app.musikbox.audio.EqSettings
 import app.musikbox.audio.mpvAudioFilter
 import app.musikbox.data.remote.SubsonicClient
@@ -16,6 +17,10 @@ import app.musikbox.radio.RadioStation
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,7 +89,8 @@ private data class QueueSnapshot(
  * dispatcher; mpv events are collected there too, so no locking is needed.
  */
 class Player(
-    private val mpv: Mpv,
+    /** The mpv playing now; it swaps with [spare] at each crossfade. */
+    private var mpv: Mpv,
     private val api: SubsonicClient,
     private val settings: SettingsRepo,
     private val library: Library,
@@ -113,6 +119,14 @@ class Player(
     private var error: String? = null
     private var lastSavedPosition = 0L
 
+    /** The second mpv: plays the next song while the one ending fades out, then they swap roles. */
+    private var spare = Mpv("-2")
+    private var fade: Job? = null
+    /** The mpv still playing the song before, while [fade] turns it down. */
+    private var fadingOut: Mpv? = null
+    private var incomingStarted = false
+    private var prefetchedUid: Long? = null
+
     private var radio: RadioState? = null
     /** The station's samples for its live waveform. */
     val radioPcm = RadioPcm()
@@ -137,15 +151,127 @@ class Player(
     fun start(): Result<Unit> {
         val r = startMpv()
         if (r.isFailure) error = r.exceptionOrNull()?.message
-        scope.launch { mpv.events.collect(::onEvent) }
+        watch(mpv)
+        watch(spare)
         // An empty filter list turns the equalizer off; mpv applies changes without a gap.
-        scope.launch { equalizer.drop(1).collect { if (mpv.isRunning) mpv.setProperty("af", mpvAudioFilter(it) ?: "") } }
+        scope.launch { equalizer.drop(1).collect { applyFilters() } }
+        scope.launch {
+            settings.state.map { it.crossfadeSeconds > 0 }.distinctUntilChanged().drop(1).collect { on ->
+                applyFilters()
+                if (on) startSpare() else spare.stop()
+            }
+        }
+        if (crossfadeOn) startSpare()
         restore()
         publish()
         return r
     }
 
-    private fun startMpv() = mpv.start(settings.current.volume, mpvAudioFilter(equalizer.value))
+    private fun startMpv() = mpv.start(settings.current.volume, filters(gain = 1.0))
+
+    /** Only the mpv playing now is listened to; the other one is fading out or waiting. */
+    private fun watch(m: Mpv) = scope.launch { m.events.collect { e -> if (m === mpv) onEvent(e) } }
+
+    // ---------------------------------------------------------------- crossfade
+
+    private val crossfadeOn get() = settings.current.crossfadeSeconds > 0
+
+    /**
+     * mpv's audio filters: with crossfade on, a volume filter first ([gain], turned by
+     * af-command during a fade, apart from the volume the user sets), then the equalizer.
+     */
+    private fun filters(gain: Double): String? = listOfNotNull(
+        if (crossfadeOn) "@fade:volume=volume=${gainText(gain)}" else null,
+        mpvAudioFilter(equalizer.value),
+    ).joinToString(",").ifEmpty { null }
+
+    private fun gainText(g: Double) = String.format(java.util.Locale.ROOT, "%.3f", g)
+
+    private fun applyFilters() {
+        cancelFade()
+        if (mpv.isRunning) mpv.setProperty("af", filters(1.0) ?: "")
+        if (spare.isRunning) spare.setProperty("af", filters(0.0) ?: "")
+    }
+
+    /** Starts the second mpv in the background, so it is ready when a song nears its end. */
+    private fun startSpare() {
+        val m = spare
+        if (m.isRunning) return
+        scope.launch(Dispatchers.IO) { m.start(settings.current.volume, filters(0.0)) }
+    }
+
+    /** On every playhead update: near the end of a song, fade into the next one. */
+    private fun maybeCrossfade(posMs: Long) {
+        val seconds = settings.current.crossfadeSeconds
+        if (seconds <= 0 || fade != null || radio != null || loadedUid == null || paused || buffering || durationMs <= 0) return
+        // "Repeat this song" and "stop after this song" mean the song ends as it is.
+        if (repeat == Repeat.One || _sleep.value == SleepTimer.EndOfTrack) return
+        val nextPos = when {
+            pos < order.lastIndex -> pos + 1
+            repeat == Repeat.All && order.isNotEmpty() -> 0
+            else -> return
+        }
+        val next = order.getOrNull(nextPos)?.let { uid -> items.firstOrNull { it.uid == uid } } ?: return
+        if (next.uid == loadedUid) return
+        val length = Crossfade.lengthMs(seconds, durationMs, next.song.durationSec * 1000L) ?: return
+        val left = durationMs - posMs
+        if (left <= length + PREFETCH_MS) prefetch(next)
+        if (left > length || left < 300) return
+        if (!spare.isRunning) { startSpare(); return }
+        crossfadeTo(nextPos, next, left)
+    }
+
+    /** The next song into the stream cache ahead of time, so it starts at once when the fade begins. */
+    private fun prefetch(item: QItem) {
+        if (prefetchedUid == item.uid) return
+        prefetchedUid = item.uid
+        val br = settings.current.streamBitrate
+        if (downloads.file(item.song.id) != null || cache.file(item.song.id, br) != null) return
+        api.streamUrl(item.song.id, br)?.let { cache.fetch(item.song.id, br, it) }
+    }
+
+    private fun crossfadeTo(nextPos: Int, next: QItem, leftMs: Long) {
+        val outgoing = mpv
+        val incoming = spare
+        scrobbleLeaving(auto = true)
+        incoming.setProperty("af", filters(0.0) ?: "") // starts silent
+        incoming.setProperty("volume", settings.current.volume)
+        mpv = incoming
+        spare = outgoing
+        fadingOut = outgoing
+        incomingStarted = false
+        loadedUid = null
+        pos = nextPos
+        load(next, play = true, crossfading = true)
+        val endsAt = System.currentTimeMillis() + leftMs
+        fade = scope.launch {
+            // A streamed song can take a moment to start; the old one plays on meanwhile.
+            withTimeoutOrNull(3_000) { while (!incomingStarted) delay(20) }
+            val from = System.currentTimeMillis()
+            val length = (endsAt - from).coerceAtLeast(500)
+            while (true) {
+                val t = (System.currentTimeMillis() - from).toDouble() / length
+                val g = Crossfade.gains(t)
+                outgoing.command("af-command", "fade", "volume", gainText(g.outgoing))
+                incoming.command("af-command", "fade", "volume", gainText(g.incoming))
+                if (t >= 1) break
+                delay(40)
+            }
+            outgoing.command("stop")
+            fadingOut = null
+            fade = null
+        }
+    }
+
+    /** Ends a fade at once (pause, skip, seek…): the old song stops, the new one is at full volume. */
+    private fun cancelFade() {
+        val out = fadingOut ?: return
+        fade?.cancel()
+        fade = null
+        fadingOut = null
+        out.command("stop")
+        mpv.command("af-command", "fade", "volume", "1")
+    }
 
     // ---------------------------------------------------------------- mpv events
 
@@ -170,7 +296,7 @@ class Player(
                     if (vol != _state.value.volume) settings.update { it.copy(volume = vol) }
                 }
                 "time-pos" -> {
-                    e.value.asDouble?.let { setPlayhead((it * 1000).toLong()) }
+                    e.value.asDouble?.let { val ms = (it * 1000).toLong(); setPlayhead(ms); maybeCrossfade(ms) }
                     if (radio == null && kotlin.math.abs(_position.value - lastSavedPosition) > 10_000) scheduleSave()
                     return // hot path: don't republish state
                 }
@@ -180,6 +306,7 @@ class Player(
                 }
             }
             MpvEvent.FileLoaded -> {
+                incomingStarted = true
                 consecutiveErrors = 0
                 pendingSeekMs?.let { mpv.command("seek", it / 1000.0, "absolute") }
                 pendingSeekMs = null
@@ -244,7 +371,8 @@ class Player(
         current()?.let { load(it, play) }
     }
 
-    private fun load(item: QItem, play: Boolean, startMs: Long = 0L) {
+    private fun load(item: QItem, play: Boolean, startMs: Long = 0L, crossfading: Boolean = false) {
+        if (!crossfading) cancelFade()
         leaveRadio()
         if (!mpv.isRunning) {
             startMpv().onFailure { error = it.message; publish(); return }
@@ -319,6 +447,7 @@ class Player(
 
     private fun tuneRadio() {
         val station = radio?.station ?: return
+        cancelFade()
         if (!mpv.isRunning) {
             startMpv().onFailure { error = it.message; publish(); return }
         }
@@ -384,6 +513,11 @@ class Player(
     fun playPlaylist(id: String, shuffle: Boolean? = null, startIndex: Int = 0) =
         playSongs(library.tracksNow(id), startIndex, id, shuffle)
 
+    /** Double-click on a playlist: plays it from the top, or carries on if it is already the one loaded. */
+    fun startPlaylist(id: String) {
+        if (sourcePlaylistId == id && current() != null) play() else playPlaylist(id)
+    }
+
     private fun buildOrder(firstUid: Long): List<Long> {
         val uids = items.map { it.uid }
         return if (shuffle) listOf(firstUid) + (uids - firstUid).shuffled() else uids
@@ -408,6 +542,7 @@ class Player(
     }
 
     fun togglePlay() {
+        cancelFade()
         if (radio != null) {
             if (paused && (idle || error != null)) { tuneRadio(); return }
             paused = !paused
@@ -432,6 +567,7 @@ class Player(
     fun pause() { if ((loadedUid != null || radio != null) && !paused) togglePlay() }
 
     fun stop() {
+        cancelFade()
         leaveRadio()
         mpv.command("stop")
         loadedUid = null
@@ -472,6 +608,7 @@ class Player(
     fun seekTo(ms: Long) {
         if (radio != null) return // live
         val target = ms.coerceAtLeast(0)
+        cancelFade()
         if (loadedUid == null) {
             resumePositionMs = target
             _position.value = target
@@ -510,6 +647,7 @@ class Player(
     }
 
     fun clear() {
+        cancelFade()
         leaveRadio()
         mpv.command("stop")
         items = emptyList(); order = emptyList(); pos = -1
@@ -546,6 +684,7 @@ class Player(
     fun setVolume(v: Int) {
         val vol = v.coerceIn(0, 100)
         mpv.setProperty("volume", vol)
+        fadingOut?.setProperty("volume", vol)
         settings.update { it.copy(volume = vol) }
         publish()
     }
@@ -631,6 +770,13 @@ class Player(
             ),
         )
         radioPcm.stop()
+        fade?.cancel()
         mpv.stop()
+        spare.stop()
+    }
+
+    private companion object {
+        /** How long before a fade the next song starts downloading into the stream cache. */
+        const val PREFETCH_MS = 20_000L
     }
 }

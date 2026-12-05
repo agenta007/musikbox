@@ -1,5 +1,6 @@
 package app.musikbox.desktop.ui
 
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -160,6 +161,7 @@ fun HomeScreen() {
                         onOpen = { nav.go(Screen.Playlist(l.id)) },
                         onPlay = { play(l) },
                         menu = menu,
+                        onStart = { c.player.startPlaylist(l.id) },
                     )
                 }
             }
@@ -169,7 +171,7 @@ fun HomeScreen() {
                 full {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                         items(recent, key = { it.id }) { p ->
-                            PlaylistCard(p, player.sourcePlaylistId == p.id, player.isPlaying, { nav.go(Screen.Playlist(p.id)) }, { play(p) }, menu, Modifier.width(176.dp))
+                            PlaylistCard(p, player.sourcePlaylistId == p.id, player.isPlaying, { nav.go(Screen.Playlist(p.id)) }, { play(p) }, menu, Modifier.width(176.dp)) { c.player.startPlaylist(p.id) }
                         }
                     }
                 }
@@ -184,7 +186,7 @@ fun HomeScreen() {
                             saved.chunked(columns).forEach { row ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     row.forEach { p ->
-                                        FavoriteTile(p, player.sourcePlaylistId == p.id, player.isPlaying, { nav.go(Screen.Playlist(p.id)) }, { play(p) }, menu, Modifier.weight(1f))
+                                        FavoriteTile(p, player.sourcePlaylistId == p.id, player.isPlaying, { nav.go(Screen.Playlist(p.id)) }, { play(p) }, menu, Modifier.weight(1f)) { c.player.startPlaylist(p.id) }
                                     }
                                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
@@ -233,7 +235,7 @@ fun HomeScreen() {
                     }
                 }
                 items(shown, key = { it.id }) { p ->
-                    PlaylistCard(p, player.sourcePlaylistId == p.id, player.isPlaying, { nav.go(Screen.Playlist(p.id)) }, { play(p) }, menu)
+                    PlaylistCard(p, player.sourcePlaylistId == p.id, player.isPlaying, { nav.go(Screen.Playlist(p.id)) }, { play(p) }, menu) { c.player.startPlaylist(p.id) }
                 }
             }
         }
@@ -262,7 +264,7 @@ fun SectionTitle(text: String) {
 }
 
 @Composable
-fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, focus: androidx.compose.ui.focus.FocusRequester? = null) {
     Row(
         modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 12.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -274,7 +276,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
             BasicTextField(
                 value, onChange, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.fillMaxWidth().tracksTextFocus(),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.fillMaxWidth().tracksTextFocus().then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
             )
         }
         if (value.isNotEmpty()) IconButton(onClick = { onChange("") }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Close, "Clear", Modifier.size(16.dp)) }
@@ -291,6 +293,7 @@ fun PlaylistCard(
     onPlay: () -> Unit,
     menu: (PlaylistItem) -> List<ContextMenuItem>,
     modifier: Modifier = Modifier,
+    onStart: () -> Unit,
 ) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -298,7 +301,7 @@ fun PlaylistCard(
         Column(
             modifier.clip(RoundedCornerShape(12.dp))
                 .background(if (hovered) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-                .hoverable(hover).clickable(onClick = onOpen).pointerHoverIcon(PointerIcon.Hand).padding(10.dp),
+                .hoverable(hover).openOrStart(onOpen, onStart).pointerHoverIcon(PointerIcon.Hand).padding(10.dp),
         ) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 CoverArt(p.playlist.coverArt, Modifier.fillMaxSize().shadow(10.dp, RoundedCornerShape(10.dp)), sizePx = 400, shape = RoundedCornerShape(10.dp), iconSize = 40.dp, seed = p.id)
@@ -331,6 +334,8 @@ fun PlaylistCard(
                 )
                 PlayCount(p, Modifier.padding(start = 8.dp))
             }
+            // Always there, so cards in a row line up while sizes are still unknown.
+            Text(p.size?.label.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }
@@ -367,6 +372,7 @@ private fun FavoriteTile(
     onPlay: () -> Unit,
     menu: (PlaylistItem) -> List<ContextMenuItem>,
     modifier: Modifier = Modifier,
+    onStart: () -> Unit,
 ) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -375,7 +381,7 @@ private fun FavoriteTile(
         Row(
             Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(8.dp))
                 .background(if (hovered) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh)
-                .hoverable(hover).clickable(onClick = onOpen).pointerHoverIcon(PointerIcon.Hand),
+                .hoverable(hover).openOrStart(onOpen, onStart).pointerHoverIcon(PointerIcon.Hand),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(64.dp)) {
@@ -405,6 +411,7 @@ private fun LikedBanner(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     menu: (PlaylistItem) -> List<ContextMenuItem>,
+    onStart: () -> Unit,
 ) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -416,7 +423,7 @@ private fun LikedBanner(
                         listOf(LikedGold.copy(alpha = if (hovered) 0.42f else 0.32f), MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), MaterialTheme.colorScheme.surfaceContainerHigh),
                     ),
                 )
-                .hoverable(hover).clickable(onClick = onOpen).pointerHoverIcon(PointerIcon.Hand)
+                .hoverable(hover).openOrStart(onOpen, onStart).pointerHoverIcon(PointerIcon.Hand)
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -435,6 +442,7 @@ private fun LikedBanner(
                         buildString {
                             append(songsLabel(liked.playlist.songCount))
                             if (liked.playlist.durationSec > 0) append(" · ").append(formatLongDuration(liked.playlist.durationSec))
+                            liked.size?.let { append(" · ").append(it.label) }
                             if (liked.playlist.songCount == 0) append(" · star songs with \u2606 to collect them here")
                         },
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

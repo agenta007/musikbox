@@ -170,6 +170,7 @@ fun PlaylistScreen(playlistId: String, onBack: () -> Unit) {
                                     item?.playlist?.owner,
                                     item?.playlist?.songCount?.let(::songsLabel),
                                     item?.playlist?.durationSec?.takeIf { it > 0 }?.let(::formatLongDuration),
+                                    item?.let { p -> app.musikbox.data.playlistSize(state.tracks.map { it.song.sizeBytes }, p.playlist.songCount)?.label },
                                     item?.let { app.musikbox.data.playCountLabel(it.playlist.serverPlays, it.localPlays) },
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
@@ -288,7 +289,7 @@ fun PlaylistScreen(playlistId: String, onBack: () -> Unit) {
                     )
                     if (query.isNotBlank()) {
                         Text(
-                            if (shown.isEmpty()) "No songs match “${query.trim()}”" else songsLabel(shown.size),
+                            if (shown.isEmpty()) "No songs match “${query.trim()}”" else listOfNotNull(songsLabel(shown.size), app.musikbox.data.sizeTotal(shown.map { it.value.song.sizeBytes })?.label).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),

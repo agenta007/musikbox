@@ -41,10 +41,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.musikbox.desktop.data.Song
+import app.musikbox.ui.components.formatBytes
 import app.musikbox.ui.components.formatTrackTime
 
 private val NumberWidth = 40.dp
 private val TimeWidth = 64.dp
+private val SizeWidth = 76.dp
 
 @Composable
 fun TrackHeader(modifier: Modifier = Modifier) {
@@ -54,6 +56,7 @@ fun TrackHeader(modifier: Modifier = Modifier) {
             Spacer(Modifier.width(12.dp))
             Text("TITLE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(2f).padding(start = 52.dp))
             Text("ALBUM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.2f))
+            Text("SIZE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.width(SizeWidth).padding(end = 16.dp))
             Box(Modifier.width(TimeWidth + 64.dp), contentAlignment = Alignment.CenterStart) {
                 Icon(Icons.Rounded.Schedule, "Duration", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp).padding(start = 0.dp))
             }
@@ -121,6 +124,11 @@ fun TrackRow(
             Text(
                 song.album.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.2f).padding(end = 12.dp),
+            )
+            Text(
+                song.sizeBytes?.takeIf { it > 0 }?.let(::formatBytes).orEmpty(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 1,
+                modifier = Modifier.width(SizeWidth).padding(end = 16.dp),
             )
             Box(Modifier.width(24.dp)) {
                 if (song.starred) Icon(Icons.Rounded.Star, "Starred", tint = accent, modifier = Modifier.size(15.dp))

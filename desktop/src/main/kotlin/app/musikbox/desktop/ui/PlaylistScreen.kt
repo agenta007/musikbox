@@ -1,5 +1,6 @@
 package app.musikbox.desktop.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,6 +102,15 @@ fun PlaylistScreen(id: String) {
     var confirmRemoveDl by remember { mutableStateOf(false) }
     var addAll by remember { mutableStateOf(false) }
     var query by remember(id) { mutableStateOf("") }
+    // Ctrl + L (Settings → Keyboard): the cursor into "Search in playlist", scrolled into view first.
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(id) {
+        Shortcuts.searchInPlaylist.collect {
+            listState.scrollToItem(0)
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { searchFocus.requestFocus() }
+        }
+    }
     // Original positions are kept: the numbers stay the playlist's, a click plays the playlist from
     // there, and "Remove from this playlist" removes the right entry.
     val shown = remember(tracks, query) { tracks.withIndex().filter { (_, s) -> matchesSearch(query, s.title, s.artist, s.album) } }
@@ -134,6 +144,7 @@ fun PlaylistScreen(id: String) {
                                         p.playlist.owner,
                                         songsLabel(p.playlist.songCount),
                                         p.playlist.durationSec.takeIf { it > 0 }?.let(::formatLongDuration),
+                                        app.musikbox.data.playlistSize(tracks.map { it.sizeBytes }, p.playlist.songCount)?.label,
                                         app.musikbox.data.playCountLabel(p.playlist.serverPlays, p.prefs.localPlays),
                                     ).joinToString(" · "),
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -184,11 +195,11 @@ fun PlaylistScreen(id: String) {
                                 },
                             )
                             Spacer(Modifier.weight(1f))
-                            if (tracks.isNotEmpty()) SearchField(query, { query = it }, "Search in playlist", Modifier.width(260.dp))
+                            if (tracks.isNotEmpty()) SearchField(query, { query = it }, "Search in playlist", Modifier.width(260.dp), focus = searchFocus)
                         }
                         if (query.isNotBlank()) {
                             Text(
-                                if (shown.isEmpty()) "No songs match “${query.trim()}”" else "${songsLabel(shown.size)} of ${tracks.size}",
+                                if (shown.isEmpty()) "No songs match “${query.trim()}”" else listOfNotNull("${songsLabel(shown.size)} of ${tracks.size}", app.musikbox.data.sizeTotal(shown.map { it.value.sizeBytes })?.label).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 10.dp),
                             )

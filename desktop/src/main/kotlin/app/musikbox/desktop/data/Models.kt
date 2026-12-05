@@ -70,7 +70,12 @@ data class LibraryData(
     val prefs: Map<String, Prefs> = emptyMap(),
 )
 
-data class PlaylistItem(val playlist: Playlist, val prefs: Prefs) {
+data class PlaylistItem(
+    val playlist: Playlist,
+    val prefs: Prefs,
+    /** Its songs' file sizes added up; null until its songs are fetched. */
+    val size: app.musikbox.data.SizeTotal? = null,
+) {
     val id get() = playlist.id
     val name get() = playlist.name
     val isFavorite get() = prefs.isFavorite

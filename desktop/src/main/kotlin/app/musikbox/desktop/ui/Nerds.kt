@@ -71,7 +71,8 @@ fun NerdsDialog(onDismiss: () -> Unit) {
     // The server's full record of the file; what the library has stored until it answers.
     val file by produceState(song?.toDto(), song?.id) {
         val id = song?.id ?: return@produceState
-        runCatching { c.api.getSong(id) }.onSuccess { value = it }
+        c.albumSizes.request(song.albumId)
+        runCatching { c.api.getSong(id) }.onSuccess { value = it; c.albumSizes.request(it.albumId) }
     }
     val sections by produceState(emptyList<NerdSection>(), song?.id, station?.id, file) {
         while (true) {
@@ -172,7 +173,8 @@ private suspend fun collect(c: DesktopContainer, song: Song?, station: RadioStat
         effects = NerdFormat.equalizer(c.equalizer.state.value),
         extra = listOfNotNull(str("mpv-version")?.let { NerdRow("Player", it) }),
     )
-    return nerdSections(file.takeIf { station == null }, station, delivery, decode, output)
+    val albumSize = (file?.albumId ?: song?.albumId)?.let { c.albumSizes.sizes.value[it] }
+    return nerdSections(file.takeIf { station == null }, station, delivery, decode, output, albumSize)
 }
 
 private fun aoName(ao: String): String = when (ao) {

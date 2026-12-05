@@ -98,7 +98,7 @@ fun SearchScreen(initialQuery: String) {
                             PlaylistCard(
                                 p, player.sourcePlaylistId == p.id, player.isPlaying,
                                 { nav.go(Screen.Playlist(p.id)) }, { c.player.playPlaylist(p.id) }, playlistMenu, Modifier.width(170.dp),
-                            )
+                            ) { c.player.startPlaylist(p.id) }
                         }
                     }
                 }

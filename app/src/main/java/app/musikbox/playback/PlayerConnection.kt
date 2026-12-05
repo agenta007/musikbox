@@ -201,6 +201,11 @@ class PlayerConnection(
         }
     }
 
+    /** Double-tap on a playlist: plays it from the top, or carries on if it is already the one loaded. */
+    fun startPlaylist(playlistId: String) {
+        if (_state.value.sourcePlaylistId == playlistId && _state.value.queue.isNotEmpty()) play() else playPlaylist(playlistId)
+    }
+
     fun playNext(song: SongEntity) = withController { c ->
         val item = song.toMediaItem(library.coverUrl(song.coverArt), null)
         if (c.mediaItemCount == 0) {

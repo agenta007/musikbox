@@ -82,8 +82,10 @@ private class PipeIpc(name: String) : IpcChannel {
  *
  * Started with `--no-config` so a user's mpv.conf or scripts (e.g. mpv-mpris, which would
  * duplicate our own MPRIS player) can't interfere.
+ *
+ * [tag] tells instances apart (their sockets): a second one plays the next song during a crossfade.
  */
-class Mpv {
+class Mpv(private val tag: String = "") {
     @Volatile private var process: Process? = null
     private var hookInstalled = false
     private var channel: IpcChannel? = null
@@ -97,6 +99,7 @@ class Mpv {
 
     val isRunning get() = process?.isAlive == true && channel?.isOpen == true
 
+    @Synchronized
     fun start(volume: Int, audioFilter: String? = null): Result<Unit> = runCatching {
         if (isRunning) return@runCatching
         val exe = findExecutable("mpv") ?: throw IOException(
@@ -105,8 +108,8 @@ class Mpv {
         )
         val pid = ProcessHandle.current().pid()
         sweepStaleFiles()
-        val socket = File(AppPaths.runtime, "musikbox-mpv-$pid.sock")
-        val pipe = "\\\\.\\pipe\\musikbox-mpv-$pid"
+        val socket = File(AppPaths.runtime, "musikbox-mpv-$pid$tag.sock")
+        val pipe = "\\\\.\\pipe\\musikbox-mpv-$pid$tag"
         socket.delete()
         val args = mutableListOf(
             exe,
@@ -121,7 +124,7 @@ class Mpv {
             // mpv must never outlive the app, even if the JVM is SIGKILLed or crashes:
             // a tiny Lua timer inside mpv quits it once our PID is gone. (Windows has no /proc;
             // there the shutdown hook below is all there is.)
-            val watchdog = File(AppPaths.runtime, "musikbox-watchdog-$pid.lua").apply {
+            val watchdog = File(AppPaths.runtime, "musikbox-watchdog-$pid$tag.lua").apply {
                 writeText(
                     """
                     local function check()
@@ -208,7 +211,7 @@ class Mpv {
 
     /** Removes sockets/watchdogs left by instances that were killed. */
     private fun sweepStaleFiles() {
-        val pattern = Regex("""musikbox-(?:mpv|watchdog)-(\d+)\.(?:sock|lua)""")
+        val pattern = Regex("""musikbox-(?:mpv|watchdog)-(\d+)(?:-\w+)?\.(?:sock|lua)""")
         AppPaths.runtime.listFiles()?.forEach { f ->
             val owner = pattern.matchEntire(f.name)?.groupValues?.get(1)?.toLongOrNull() ?: return@forEach
             if (ProcessHandle.of(owner).isEmpty) f.delete()
@@ -250,8 +253,8 @@ class Mpv {
         process = null
         channel = null
         val pid = ProcessHandle.current().pid()
-        File(AppPaths.runtime, "musikbox-mpv-$pid.sock").delete()
-        File(AppPaths.runtime, "musikbox-watchdog-$pid.lua").delete()
+        File(AppPaths.runtime, "musikbox-mpv-$pid$tag.sock").delete()
+        File(AppPaths.runtime, "musikbox-watchdog-$pid$tag.lua").delete()
     }
 
     private fun Any?.toJson(): JsonElement = when (this) {

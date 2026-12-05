@@ -136,7 +136,7 @@ fun SearchScreen(initialQuery: String = "", onBack: () -> Unit, onOpenPlaylist: 
             if (results != null && results.playlists.isNotEmpty()) {
                 item { Header("Playlists") }
                 items(results.playlists, key = { "p" + it.id }) { p ->
-                    PlaylistRow(p, { onOpenPlaylist(p.id) }, p.id == player.sourcePlaylistId, player.isPlaying, onMore = { showActions(p) })
+                    PlaylistRow(p, { onOpenPlaylist(p.id) }, p.id == player.sourcePlaylistId, player.isPlaying, onMore = { showActions(p) }, onDoubleClick = { container.player.startPlaylist(p.id) })
                 }
             }
             if (results != null && results.songs.isNotEmpty()) {

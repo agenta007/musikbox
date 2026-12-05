@@ -210,12 +210,13 @@ private fun SidebarPlaylist(
     menu: (PlaylistItem) -> List<androidx.compose.foundation.ContextMenuItem>,
     downloaded: Boolean,
 ) {
+    val c = LocalContainer.current
     val selected = (nav.current as? Screen.Playlist)?.id == p.id
     ContextMenuArea(items = { menu(p) }) {
         Row(
             Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp))
                 .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLowest)
-                .clickable { nav.go(Screen.Playlist(p.id)) }.pointerHoverIcon(PointerIcon.Hand)
+                .openOrStart({ nav.go(Screen.Playlist(p.id)) }, { c.player.startPlaylist(p.id) }, openAtOnce = true).pointerHoverIcon(PointerIcon.Hand)
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -238,7 +239,7 @@ private fun SidebarPlaylist(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (p.isFavorite) Icon(Icons.Rounded.Bookmark, "Saved", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(11.dp).padding(end = 2.dp))
                     if (downloaded) Icon(Icons.Rounded.DownloadForOffline, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(11.dp).padding(end = 2.dp))
-                    Text(songsLabel(p.playlist.songCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(listOfNotNull(songsLabel(p.playlist.songCount), p.size?.label).joinToString(" · "), maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             PlayCount(p, Modifier.padding(start = 6.dp, end = if (active) 6.dp else 2.dp), MaterialTheme.typography.labelSmall)

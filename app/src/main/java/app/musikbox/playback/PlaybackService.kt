@@ -35,12 +35,21 @@ import androidx.media3.exoplayer.audio.TeeAudioProcessor
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var crossfader: Crossfader? = null
 
-    override fun onCreate() {
-        super.onCreate()
-        val container = (application as MusikboxApp).container
+    private val musicAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()
 
+    private class Built(val player: ExoPlayer, val gate: TapGate)
+
+    /**
+     * A player with the equalizer and the visualizer's tap. There are two, for crossfades
+     * ([Crossfader]); only the one with [handleFocus] holds audio focus at first.
+     */
+    private fun buildPlayer(container: AppContainer, handleFocus: Boolean): Built {
+        val gate = TapGate(container.visualizerTap)
         // The equalizer first, then a tee, so the visualizer sees exactly what plays (no mic permission).
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -53,28 +62,32 @@ class PlaybackService : MediaSessionService() {
                 .setAudioProcessors(
                     arrayOf(
                         EqualizerProcessor(container.diagnostics::onDecodedFormat) { container.equalizer.state.value },
-                        TeeAudioProcessor(container.visualizerTap),
+                        TeeAudioProcessor(gate),
                     ),
                 )
                 .build()
         }
-
         val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(container.playbackDataSourceFactory()))
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                /* handleAudioFocus = */ true,
-            )
+            .setAudioAttributes(musicAttributes, handleFocus)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-
         player.addListener(Scrobbler(player, container.api, scope) { container.library.countPlay(it) })
         player.addListener(SkipUnplayable(player))
-        player.addAnalyticsListener(container.diagnostics)
+        return Built(player, gate)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    override fun onCreate() {
+        super.onCreate()
+        val container = (application as MusikboxApp).container
+
+        val first = buildPlayer(container, handleFocus = true)
+        val second = buildPlayer(container, handleFocus = false)
+        first.gate.open = true
+        first.player.addAnalyticsListener(container.diagnostics)
+        val gates = mapOf(first.player to first.gate, second.player to second.gate)
 
         val activityIntent = PendingIntent.getActivity(
             this, 0,
@@ -82,10 +95,24 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        session = MediaSession.Builder(this, player)
+        val session = MediaSession.Builder(this, first.player)
             .setCallback(SessionCallback(container))
             .setSessionActivity(activityIntent)
             .build()
+        this.session = session
+
+        crossfader = Crossfader(
+            session, second.player, musicAttributes,
+            seconds = { container.settings.current.crossfadeSeconds },
+            mustEnd = { container.player.sleepTimer.value == SleepTimer.EndOfTrack },
+            onSwap = { old, new ->
+                gates[old]?.open = false
+                gates[new]?.open = true
+                old.removeAnalyticsListener(container.diagnostics)
+                new.addAnalyticsListener(container.diagnostics)
+            },
+            scope = scope,
+        ).also { it.start() }
 
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build()
@@ -105,6 +132,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        crossfader?.release()
+        crossfader = null
         session?.run {
             player.release()
             release()

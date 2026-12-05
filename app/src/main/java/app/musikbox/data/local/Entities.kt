@@ -85,8 +85,13 @@ data class PlaylistItem(
     val offline: Boolean,
     val localPlays: Int = 0,
     val numberRaw: Int = 0,
+    val sizeKnownBytes: Long = 0,
+    val sizeKnownCount: Int = 0,
 ) {
     val id get() = playlist.id
+    /** Its songs' file sizes added up; null until its songs are fetched. */
+    val size: app.musikbox.data.SizeTotal?
+        get() = app.musikbox.data.SizeTotal(sizeKnownBytes, sizeKnownCount >= playlist.songCount).takeIf { sizeKnownCount > 0 }
     /** "Play [number]" plays it; null unless saved. */
     val number: Int? get() = numberRaw.takeIf { it > 0 && isFavorite }
     val name get() = playlist.name

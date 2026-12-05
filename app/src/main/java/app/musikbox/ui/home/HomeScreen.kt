@@ -188,7 +188,7 @@ fun HomeScreen(
                     )
                 }
                 items(state.playlists, key = { "q-" + it.id }) { p ->
-                    PlaylistRow(p, { onOpenPlaylist(p.id) }, isActive(p), player.isPlaying, Modifier.animateItem(), onMore = { showActions(p) })
+                    PlaylistRow(p, { onOpenPlaylist(p.id) }, isActive(p), player.isPlaying, Modifier.animateItem(), onMore = { showActions(p) }, onDoubleClick = { container.player.startPlaylist(p.id) })
                 }
                 item(key = "search-server") {
                     TextButton(
@@ -214,6 +214,7 @@ fun HomeScreen(
                             if (isActive(liked)) container.player.togglePlayPause() else container.player.playPlaylist(liked.id)
                         },
                         onMore = { showActions(liked) },
+                        onStart = { container.player.startPlaylist(liked.id) },
                     )
                 }
             }
@@ -235,6 +236,7 @@ fun HomeScreen(
                                 isActive = isActive(p),
                                 isPlaying = player.isPlaying,
                                 onLongClick = { showActions(p) },
+                                onDoubleClick = { container.player.startPlaylist(p.id) },
                             )
                         }
                     }
@@ -254,6 +256,7 @@ fun HomeScreen(
                                     p, { onOpenPlaylist(p.id) }, isActive(p), player.isPlaying,
                                     Modifier.weight(1f),
                                     onLongClick = { showActions(p) },
+                                    onDoubleClick = { container.player.startPlaylist(p.id) },
                                 )
                             }
                             if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -312,7 +315,7 @@ fun HomeScreen(
                     }
                 }
                 items(state.playlists, key = { "pl-" + it.id }) { p ->
-                    PlaylistRow(p, { onOpenPlaylist(p.id) }, isActive(p), player.isPlaying, Modifier.animateItem(), onMore = { showActions(p) })
+                    PlaylistRow(p, { onOpenPlaylist(p.id) }, isActive(p), player.isPlaying, Modifier.animateItem(), onMore = { showActions(p) }, onDoubleClick = { container.player.startPlaylist(p.id) })
                 }
             }
         }
@@ -530,7 +533,8 @@ private fun LazyListScope.downloadsSection(
             )
         }
         else -> items(downloads.playlists, key = { "dl-" + it.item.id }) { d ->
-            PlaylistDownloadRow(d, status, onClick = { onOpenPlaylist(d.item.id) }, onMore = { showActions(d.item) }, modifier = Modifier.animateItem())
+            val player = LocalAppContainer.current.player
+            PlaylistDownloadRow(d, status, onClick = { onOpenPlaylist(d.item.id) }, onMore = { showActions(d.item) }, modifier = Modifier.animateItem(), onDoubleClick = { player.startPlaylist(d.item.id) })
         }
     }
 }
@@ -633,6 +637,7 @@ private fun LikedCard(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onMore: () -> Unit,
+    onStart: () -> Unit,
 ) {
     val container = LocalAppContainer.current
     val settings by container.settings.settings.collectAsStateWithLifecycle()
@@ -644,7 +649,7 @@ private fun LikedCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(gold.copy(alpha = 0.38f), MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), MaterialTheme.colorScheme.surfaceContainerHigh)))
-            .combinedClickable(onClick = onOpen, onLongClick = onMore)
+            .combinedClickable(onClick = onOpen, onLongClick = onMore, onDoubleClick = onStart)
             .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -663,6 +668,7 @@ private fun LikedCard(
                     buildString {
                         append(songsLabel(liked.playlist.songCount))
                         if (liked.playlist.durationSec > 0) append(" · ").append(formatLongDuration(liked.playlist.durationSec))
+                        liked.size?.let { append(" · ").append(it.label) }
                         if (liked.playlist.songCount == 0) append(" · tap \u2606 on any song")
                     },
                     style = MaterialTheme.typography.bodySmall,

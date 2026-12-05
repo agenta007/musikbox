@@ -221,11 +221,18 @@ private fun MixHero(songs: List<SongEntity>, onPlay: () -> Unit, onShuffle: () -
 
 @Composable
 private fun AlbumCard(a: AlbumDto, onClick: () -> Unit) {
+    val albumSizes = LocalAppContainer.current.albumSizes
+    val sizes by albumSizes.sizes.collectAsStateWithLifecycle()
+    LaunchedEffect(a.id) { albumSizes.request(a.id) }
     Column(Modifier.width(148.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
         CoverArt(a.coverArt, Modifier.size(148.dp), 400, RoundedCornerShape(12.dp), iconSize = 36.dp, seed = a.id)
         Spacer(Modifier.height(6.dp))
         Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(a.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            listOfNotNull(songsLabel(a.songCount).takeIf { a.songCount > 0 }, sizes[a.id]?.label).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+        )
         Text(albumNote(a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

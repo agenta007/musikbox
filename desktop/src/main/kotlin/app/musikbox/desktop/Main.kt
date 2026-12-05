@@ -1,5 +1,12 @@
 package app.musikbox.desktop
 
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.nativeKeyCode
+import kotlinx.coroutines.launch
+import app.musikbox.desktop.ui.Shortcuts
+import app.musikbox.desktop.ui.ShortcutAction
+import app.musikbox.desktop.ui.KeyCombo
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -81,22 +88,36 @@ fun main() {
             icon = icon,
             // Preview: runs before a focused button can treat Space as a click.
             onPreviewKeyEvent = { e ->
-                if (e.type != KeyEventType.KeyDown) return@Window false
-                if (e.isCtrlPressed && e.key == Key.Q) { quit(); return@Window true }
+                if (e.type != KeyEventType.KeyDown || Shortcuts.recording) return@Window false
+                // The shortcuts set in Settings → Keyboard.
+                val combo = KeyCombo(e.key.nativeKeyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed, e.isMetaPressed)
+                val action = Shortcuts.find(Shortcuts.bindings(container.settings.current.shortcuts), combo)
+                if (action == ShortcutAction.Quit) { quit(); return@Window true }
                 if (container.settings.current.credentials == null) return@Window false
-                val p = container.player
-                val typing = TextFocus.active
-                when {
-                    !typing && e.key == Key.Spacebar && !e.isCtrlPressed -> { p.togglePlay(); true }
-                    !typing && e.isCtrlPressed && e.key == Key.DirectionRight -> { p.next(); true }
-                    !typing && e.isCtrlPressed && e.key == Key.DirectionLeft -> { p.previous(); true }
-                    !typing && e.isCtrlPressed && e.key == Key.DirectionUp -> { p.setVolume(p.state.value.volume + 5); true }
-                    !typing && e.isCtrlPressed && e.key == Key.DirectionDown -> { p.setVolume(p.state.value.volume - 5); true }
-                    e.isCtrlPressed && e.key == Key.F -> { nav.go(Screen.Search()); true }
-                    e.isAltPressed && e.key == Key.DirectionLeft -> { nav.back(); true }
-                    e.key == Key.Escape && nav.current == Screen.NowPlaying -> { nav.back(); true }
-                    else -> false
+                if (action == null || !Shortcuts.applies(action, combo, TextFocus.active)) {
+                    return@Window if (e.key == Key.Escape && nav.current == Screen.NowPlaying) { nav.back(); true } else false
                 }
+                val p = container.player
+                when (action) {
+                    ShortcutAction.PlayPause -> p.togglePlay()
+                    ShortcutAction.Next -> p.next()
+                    ShortcutAction.Previous -> p.previous()
+                    ShortcutAction.SeekForward -> p.seekBy(10_000)
+                    ShortcutAction.SeekBack -> p.seekBy(-10_000)
+                    ShortcutAction.VolumeUp -> p.setVolume(p.state.value.volume + 5)
+                    ShortcutAction.VolumeDown -> p.setVolume(p.state.value.volume - 5)
+                    ShortcutAction.Shuffle -> p.toggleShuffle()
+                    ShortcutAction.Repeat -> p.cycleRepeat()
+                    ShortcutAction.StarSong -> p.state.value.song?.let { s -> container.scope.launch { container.library.toggleStar(s) } }
+                    ShortcutAction.Search -> nav.go(Screen.Search())
+                    // Only a playlist has a search of its own; elsewhere the key does what it normally would.
+                    ShortcutAction.SearchInPlaylist -> if (nav.current is Screen.Playlist) Shortcuts.requestSearchInPlaylist() else return@Window false
+                    ShortcutAction.NowPlaying -> nav.go(Screen.NowPlaying)
+                    ShortcutAction.Home -> nav.go(Screen.Home)
+                    ShortcutAction.Back -> nav.back()
+                    ShortcutAction.Quit -> quit()
+                }
+                true
             },
         ) {
             window.minimumSize = Dimension(980, 620)

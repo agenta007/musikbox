@@ -229,8 +229,11 @@ private fun MixHero(mix: List<Song>, onPlay: () -> Unit, onShuffle: () -> Unit, 
 
 @Composable
 private fun AlbumRow(section: DiscoverSection, onPlay: (AlbumDto) -> Unit) {
+    val albumSizes = LocalContainer.current.albumSizes
+    val sizes by albumSizes.sizes.collectAsState()
     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         items(section.albums, key = { it.id }) { a ->
+            LaunchedEffect(a.id) { albumSizes.request(a.id) }
             Column(
                 Modifier.width(160.dp).clip(RoundedCornerShape(12.dp)).clickable { onPlay(a) }.pointerHoverIcon(PointerIcon.Hand).padding(4.dp),
             ) {
@@ -238,6 +241,10 @@ private fun AlbumRow(section: DiscoverSection, onPlay: (AlbumDto) -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(a.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(songsLabel(a.songCount).takeIf { a.songCount > 0 }, sizes[a.id]?.label).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                )
                 Text(
                     albumNote(a),
                     style = MaterialTheme.typography.labelSmall,

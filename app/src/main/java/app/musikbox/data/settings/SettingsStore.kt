@@ -52,6 +52,8 @@ data class AppSettings(
     val pureBlack: Boolean = false,
     /** Listen for "play 3" (the saved playlist with that number). */
     val voiceCommands: Boolean = false,
+    /** Seconds the next song overlaps the end of the one before; 0 = off (see [app.musikbox.audio.Crossfade]). */
+    val crossfadeSeconds: Int = 0,
     val cacheSizeMb: Int = 2048,
     val lastSyncAt: Long = 0L,
     // ---- Device sync ----
@@ -91,6 +93,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val radioCountry = stringPreferencesKey("radio_country")
         val pureBlack = booleanPreferencesKey("pure_black")
         val voiceCommands = booleanPreferencesKey("voice_commands")
+        val crossfade = intPreferencesKey("crossfade_seconds")
         val cacheSize = intPreferencesKey("cache_size_mb")
         val lastSync = longPreferencesKey("last_sync")
         val deviceId = stringPreferencesKey("device_id")
@@ -141,6 +144,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             radioCountry = this[Keys.radioCountry],
             pureBlack = this[Keys.pureBlack] ?: false,
             voiceCommands = this[Keys.voiceCommands] ?: false,
+            crossfadeSeconds = this[Keys.crossfade] ?: 0,
             cacheSizeMb = this[Keys.cacheSize] ?: 2048,
             lastSyncAt = this[Keys.lastSync] ?: 0L,
             deviceId = this[Keys.deviceId],
@@ -208,6 +212,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     suspend fun setAutoDownloadAll(v: Boolean) = context.settingsDataStore.edit { it[Keys.autoDownload] = v }
     suspend fun setPureBlack(v: Boolean) = context.settingsDataStore.edit { it[Keys.pureBlack] = v }
     suspend fun setVoiceCommands(v: Boolean) = context.settingsDataStore.edit { it[Keys.voiceCommands] = v }
+    suspend fun setCrossfadeSeconds(v: Int) = context.settingsDataStore.edit { it[Keys.crossfade] = v.coerceIn(0, app.musikbox.audio.Crossfade.MAX_SECONDS) }
     suspend fun setCacheSizeMb(v: Int) = context.settingsDataStore.edit { it[Keys.cacheSize] = v }
     suspend fun setLastSync(v: Long) = context.settingsDataStore.edit { it[Keys.lastSync] = v }
 }

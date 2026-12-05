@@ -1,5 +1,9 @@
 package app.musikbox.ui.settings
 
+import androidx.compose.material.icons.rounded.Tune
+import kotlin.math.roundToInt
+import app.musikbox.audio.Crossfade
+import androidx.compose.material3.Slider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -194,6 +198,33 @@ fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads:
                     Icons.Rounded.Equalizer, "Equalizer",
                     if (eq.enabled) "On · ${eq.preset}" else "Off",
                 ) { showEqualizer = true }
+            }
+
+            item {
+                // Moves locally while dragging; saved when let go.
+                var seconds by remember(settings.crossfadeSeconds) { mutableStateOf(settings.crossfadeSeconds.toFloat()) }
+                val n = seconds.roundToInt()
+                Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(20.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Crossfade", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (n == 0) "Off: each song plays to its end before the next starts"
+                                else "The next song fades in over the last ${Crossfade.label(n)} of the one before",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(if (n == 0) "Off" else "$n s", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Slider(
+                        value = seconds, onValueChange = { seconds = it },
+                        onValueChangeFinished = { container.scope.launch { container.settings.setCrossfadeSeconds(seconds.roundToInt()) } },
+                        valueRange = 0f..Crossfade.MAX_SECONDS.toFloat(), steps = Crossfade.MAX_SECONDS - 1,
+                        modifier = Modifier.padding(start = 44.dp),
+                    )
+                }
             }
 
             item { Section("Scout") }

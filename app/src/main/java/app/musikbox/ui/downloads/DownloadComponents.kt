@@ -141,12 +141,14 @@ fun PlaylistDownloadRow(
     onClick: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Double-tap: start playing. */
+    onDoubleClick: (() -> Unit)? = null,
 ) {
     val problem = d.failed > 0 && d.pending == 0
     Row(
         modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onMore)
+            .combinedClickable(onClick = onClick, onLongClick = onMore, onDoubleClick = onDoubleClick)
             .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

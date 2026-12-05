@@ -71,8 +71,10 @@ fun nerdSections(
     delivery: DeliveryInfo?,
     decode: DecodeInfo?,
     output: OutputInfo?,
+    /** The whole album's size on the server, once looked up. */
+    albumSize: app.musikbox.data.SizeTotal? = null,
 ): List<NerdSection> = listOfNotNull(
-    file?.let(::fileSection),
+    file?.let { fileSection(it, albumSize) },
     station?.let(::stationSection),
     delivery?.let(::deliverySection),
     decode?.let(::decodeSection),
@@ -91,13 +93,14 @@ private class Rows {
 
 private fun section(title: String, build: Rows.() -> Unit) = NerdSection(title, Rows().apply(build).list)
 
-private fun fileSection(s: SongDto) = section("File on the server") {
+private fun fileSection(s: SongDto, albumSize: app.musikbox.data.SizeTotal?) = section("File on the server") {
     "Format" - listOfNotNull(s.suffix?.uppercase(Locale.ROOT), s.contentType?.let { "($it)" }).joinToString(" ").ifBlank { null }
     "Sample rate" - NerdFormat.sampleRate(s.samplingRate)
     "Bit depth" - s.bitDepth?.takeIf { it > 0 }?.let { "$it-bit" }
     "Channels" - NerdFormat.channels(s.channelCount)
     "Bitrate" - s.bitRate?.takeIf { it > 0 }?.let { NerdFormat.kbps(it * 1000L) }
     "Size" - NerdFormat.bytes(s.size)
+    "Album size" - albumSize?.label
     "Length" - s.duration.takeIf { it > 0 }?.let { NerdFormat.duration(it * 1000L) }
     s.replayGain?.let { g ->
         "Track gain" - NerdFormat.gain(g.trackGain, g.trackPeak)

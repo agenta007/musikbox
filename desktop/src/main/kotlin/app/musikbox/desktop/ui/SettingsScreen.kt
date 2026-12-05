@@ -1,5 +1,8 @@
 package app.musikbox.desktop.ui
 
+import kotlin.math.roundToInt
+import app.musikbox.audio.Crossfade
+import androidx.compose.material3.Slider
 import androidx.compose.material3.OutlinedTextField
 import app.musikbox.lyrics.LyricsService
 import androidx.compose.foundation.VerticalScrollbar
@@ -128,6 +131,29 @@ fun SettingsScreen() {
                 if (showEq) EqualizerDialog { showEq = false }
             }
 
+            item {
+                // Moves locally while dragging; saved when let go.
+                var seconds by remember(settings.crossfadeSeconds) { mutableStateOf(settings.crossfadeSeconds.toFloat()) }
+                SettingRow(
+                    "Crossfade",
+                    if (seconds.roundToInt() == 0) "Off: each song plays to its end before the next starts"
+                    else "The next song fades in over the last ${Crossfade.label(seconds.roundToInt())} of the one before",
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Slider(
+                            value = seconds, onValueChange = { seconds = it },
+                            onValueChangeFinished = { c.settings.update { it.copy(crossfadeSeconds = seconds.roundToInt()) } },
+                            valueRange = 0f..Crossfade.MAX_SECONDS.toFloat(), steps = Crossfade.MAX_SECONDS - 1,
+                            modifier = Modifier.width(220.dp),
+                        )
+                        Text(
+                            if (seconds.roundToInt() == 0) "Off" else "${seconds.roundToInt()} s",
+                            style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(44.dp).padding(start = 10.dp),
+                        )
+                    }
+                }
+            }
+
             item { Section("Scout") }
             item {
                 var url by remember(settings.scoutUrl) { mutableStateOf(settings.scoutUrl) }
@@ -211,24 +237,7 @@ fun SettingsScreen() {
             }
 
             item { Section("Keyboard") }
-            item {
-                Column(Modifier.widthIn(max = 760.dp).padding(vertical = 6.dp)) {
-                    listOf(
-                        "Space" to "Play / pause",
-                        "Ctrl + → / ←" to "Next / previous track",
-                        "Ctrl + ↑ / ↓" to "Volume up / down",
-                        "Ctrl + F" to "Search",
-                        "Alt + ←" to "Back",
-                        "Ctrl + Q" to "Quit",
-                        "Media keys" to "Work system-wide via MPRIS",
-                    ).forEach { (k, v) ->
-                        Row(Modifier.padding(vertical = 3.dp)) {
-                            Text(k, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(160.dp))
-                            Text(v, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
+            item { ShortcutSettings() }
 
             item { Section("About") }
             item {

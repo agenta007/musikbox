@@ -59,7 +59,12 @@ class Library(
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
     private fun LibraryData.items() =
-        playlists.values.map { PlaylistItem(it, prefs[it.id] ?: Prefs()) }.sortedBy { it.name.lowercase() }
+        playlists.values.map { item(it) }.sortedBy { it.name.lowercase() }
+
+    private fun LibraryData.item(p: Playlist) = PlaylistItem(
+        p, prefs[p.id] ?: Prefs(),
+        app.musikbox.data.playlistSize(p.trackIds.map { songs[it]?.sizeBytes }, p.songCount),
+    )
 
     /** Every playlist including the liked list (internal; UI uses [playlists] / [liked]). */
     private val allItems: StateFlow<List<PlaylistItem>> =
@@ -85,7 +90,7 @@ class Library(
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     fun playlist(id: String): Flow<PlaylistItem?> =
-        data.map { d -> d.playlists[id]?.let { PlaylistItem(it, d.prefs[id] ?: Prefs()) } }.distinctUntilChanged()
+        data.map { d -> d.playlists[id]?.let { d.item(it) } }.distinctUntilChanged()
 
     fun tracks(id: String): Flow<List<Song>> = data.map { it.tracksOf(id) }.distinctUntilChanged()
     fun tracksNow(id: String): List<Song> = data.value.tracksOf(id)

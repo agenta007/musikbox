@@ -108,7 +108,7 @@ fun DownloadsScreen() {
             items(entries, key = { it.item.id }) { e ->
                 ContextMenuArea(items = { menu(e.item) }) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { nav.go(Screen.Playlist(e.item.id)) }
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).openOrStart({ nav.go(Screen.Playlist(e.item.id)) }, { c.player.startPlaylist(e.item.id) })
                             .pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

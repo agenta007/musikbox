@@ -112,6 +112,8 @@ class AppContainer(context: Context) {
     val voice = app.musikbox.voice.VoiceControl(appContext) { this }
 
     val discover = DiscoverModel(DiscoverEngine(api), scope)
+    /** Album sizes for Discover and Data for nerds, fetched as albums are shown. */
+    val albumSizes = app.musikbox.data.AlbumSizes(scope) { api.getAlbum(it) }
     val dailyMixes = DailyMixModel(api, File(appContext.filesDir, "daily-mixes.json"), scope, onPicked = { cloud.requestSync() })
 
     val lyrics = LyricsService(

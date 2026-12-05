@@ -73,7 +73,8 @@ fun NerdsSheet(onDismiss: () -> Unit) {
     // The server's full record of the file; what the library has stored until it answers.
     val file by produceState<SongDto?>(song?.toDto(), song?.id) {
         val id = song?.id ?: return@produceState
-        container.api.runCatching { getSong(id) }.onSuccess { value = it }
+        container.albumSizes.request(song.albumId)
+        container.api.runCatching { getSong(id) }.onSuccess { value = it; container.albumSizes.request(it.albumId) }
     }
 
     val sections by produceState(emptyList<NerdSection>(), song?.id, station?.id, file) {
@@ -159,6 +160,7 @@ private fun collect(container: AppContainer, song: SongEntity?, station: RadioSt
         delivery = delivery,
         decode = container.diagnostics.decodeInfo(diag),
         output = container.diagnostics.outputInfo(diag, NerdFormat.equalizer(container.equalizer.state.value), volume),
+        albumSize = (file?.albumId ?: song?.albumId)?.let { container.albumSizes.sizes.value[it] },
     )
 }
 
