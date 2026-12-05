@@ -162,6 +162,18 @@ class DesktopContainer {
             kotlinx.coroutines.flow.combine(library.prefsFlow, library.playlists) { _, _ -> }.collect { library.fixNumbers() }
         }
         voice.start()
+        // Paused or stopped: listen for "play 3", and stop listening if nothing plays for a while.
+        app.musikbox.voice.PauseListening.watch(
+            scope, player.state.map { it.isPlaying }, settings.state.map { it.voiceCommands },
+            enabled = { settings.current.listenWhenPaused && settings.current.credentials != null },
+            minutes = { settings.current.listenMinutes },
+            turnOn = { if (!settings.current.voiceCommands) voice.setEnabled(true) },
+            turnOff = { if (settings.current.voiceCommands) voice.setEnabled(false) },
+        )
+        // Numbered by plays: switching it on renumbers straight away.
+        scope.launch {
+            settings.state.map { it.numberByPlays }.distinctUntilChanged().drop(1).collect { if (it) library.numberByPlays() }
+        }
         feedGroup()
         return playerResult
     }

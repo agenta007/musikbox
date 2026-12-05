@@ -294,6 +294,14 @@ class LibraryRepository(
         if (fixes.isNotEmpty()) applyNumbers(fixes)
     }
 
+    /** Saved playlists numbered by plays: the most played is 1. How many numbers changed. */
+    suspend fun numberByPlays(): Int = numbersMutex.withLock {
+        val plays = playlists.first().associate { it.id to it.plays }
+        val changes = PlaylistNumbers.byPlays(syncRecords(), plays, System.currentTimeMillis())
+        if (changes.isNotEmpty()) applyNumbers(changes)
+        changes.size
+    }
+
     /** "Play [n]" plays [playlistId] from now on; the playlist that had [n] takes its old number. */
     suspend fun renumber(playlistId: String, n: Int) {
         numbersMutex.withLock { applyNumbers(PlaylistNumbers.renumber(syncRecords(), playlistId, n, System.currentTimeMillis())) }
@@ -340,6 +348,7 @@ class LibraryRepository(
         if (playlistDao.get(playlistId) == null) return
         val p = prefs(playlistId)
         playlistDao.upsertPrefs(p.copy(localPlays = p.localPlays + 1))
+        if (settings.current.numberByPlays) numberByPlays()
     }
 
     suspend fun markPlayed(playlistId: String) {

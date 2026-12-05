@@ -46,6 +46,27 @@ object PlaylistNumbers {
         return out
     }
 
+    /**
+     * Number the saved playlists by how often they were played: the most played is 1, the next 2
+     * and so on. Ties keep their current order. Saved playlists this device doesn't have (no
+     * entry in [plays]) come after the rest; past [MAX] a playlist has no number. Returns only
+     * the records that change.
+     */
+    fun byPlays(records: Map<String, PrefRecord>, plays: Map<String, Long>, now: Long): Map<String, PrefRecord> {
+        val ranked = records.filter { (id, r) -> r.favorite && id != LIKED_PLAYLIST_ID }.entries.sortedWith(
+            compareByDescending<Map.Entry<String, PrefRecord>> { plays[it.key] ?: -1L }
+                .thenBy { it.value.number.takeIf { n -> n in 1..MAX } ?: Int.MAX_VALUE }
+                .thenBy { it.value.favoriteAt }
+                .thenBy { it.key },
+        )
+        val out = mutableMapOf<String, PrefRecord>()
+        ranked.forEachIndexed { i, (id, r) ->
+            val n = if (i < MAX) i + 1 else 0
+            if (r.number != n) out[id] = r.copy(number = n, numberAt = now)
+        }
+        return out
+    }
+
     /** Give [id] the number [n]; whoever had it gets [id]'s old number (a swap). */
     fun renumber(records: Map<String, PrefRecord>, id: String, n: Int, now: Long): Map<String, PrefRecord> {
         require(n in 1..MAX) { "number out of range: $n" }

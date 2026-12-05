@@ -242,7 +242,9 @@ class Library(
 
     /** A song from playlist [id] was played through (a scrobble): it counts towards "Most played". */
     fun countPlay(id: String) {
-        if (id in data.value.playlists) updatePrefs(id) { it.copy(localPlays = it.localPlays + 1) }
+        if (id !in data.value.playlists) return
+        updatePrefs(id) { it.copy(localPlays = it.localPlays + 1) }
+        if (settings.current.numberByPlays) numberByPlays()
     }
 
     fun toggleFavorite(id: String) = updatePrefs(id) {
@@ -270,6 +272,14 @@ class Library(
     fun fixNumbers() {
         val fixes = PlaylistNumbers.numberFixes(syncRecords(), data.value.playlists.keys, System.currentTimeMillis())
         if (fixes.isNotEmpty()) applyNumbers(fixes)
+    }
+
+    /** Saved playlists numbered by plays: the most played is 1. How many numbers changed. */
+    fun numberByPlays(): Int {
+        val plays = data.value.items().associate { it.id to it.plays }
+        val changes = PlaylistNumbers.byPlays(syncRecords(), plays, System.currentTimeMillis())
+        if (changes.isNotEmpty()) applyNumbers(changes)
+        return changes.size
     }
 
     /** "Play [n]" plays [id] from now on; the playlist that had [n] takes [id]'s old number. */

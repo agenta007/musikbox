@@ -198,6 +198,19 @@ class AppContainer(context: Context) {
 
     init {
         feedGroup()
+        // Paused or stopped: listen for "play 3", and stop listening if nothing plays for a while.
+        app.musikbox.voice.PauseListening.watch(
+            scope, player.state.map { it.isPlaying }, settings.settings.map { it.voiceCommands },
+            enabled = { settings.current.listenWhenPaused && settings.current.credentials != null },
+            minutes = { settings.current.listenMinutes },
+            // Without the microphone permission there is nothing to switch on (the Home switch asks for it).
+            turnOn = { if (!settings.current.voiceCommands && voice.hasMicrophone) voice.setEnabled(true) },
+            turnOff = { if (settings.current.voiceCommands) voice.setEnabled(false) },
+        )
+        // Numbered by plays: switching it on renumbers straight away.
+        scope.launch {
+            settings.settings.map { it.numberByPlays }.distinctUntilChanged().drop(1).collect { if (it) library.numberByPlays() }
+        }
         scope.launch {
             settings.settings.map { it.wifiOnlyDownloads }.distinctUntilChanged().collect(offline::setWifiOnly)
         }

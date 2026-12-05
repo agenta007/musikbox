@@ -1,5 +1,9 @@
 package app.musikbox.ui.settings
 
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Tune
 import kotlin.math.roundToInt
 import app.musikbox.audio.Crossfade
@@ -224,6 +228,62 @@ fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads:
                         valueRange = 0f..Crossfade.MAX_SECONDS.toFloat(), steps = Crossfade.MAX_SECONDS - 1,
                         modifier = Modifier.padding(start = 44.dp),
                     )
+                }
+            }
+
+            item { Section("Voice commands") }
+            item {
+                Toggle(
+                    Icons.Rounded.Mic, "Listen when paused",
+                    if (settings.listenWhenPaused) "When the music pauses or stops, voice commands switch on, and off again after ${app.musikbox.voice.PauseListening.label(settings.listenMinutes)} without music"
+                    else "Off: voice commands are only on when you switch them on",
+                    settings.listenWhenPaused,
+                ) { on -> container.scope.launch { container.settings.setListenWhenPaused(on) } }
+            }
+            if (settings.listenWhenPaused) item {
+                val pl = app.musikbox.voice.PauseListening
+                var minutes by remember(settings.listenMinutes) { mutableStateOf(settings.listenMinutes.toFloat()) }
+                val m = (minutes / 5).roundToInt() * 5
+                Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(20.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Stop listening after", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "How long to wait for \u201cplay\u201d after a pause before the microphone closes",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(pl.label(m), style = MaterialTheme.typography.labelLarge)
+                    }
+                    Slider(
+                        value = minutes, onValueChange = { minutes = it },
+                        onValueChangeFinished = { container.scope.launch { container.settings.setListenMinutes(m) } },
+                        valueRange = pl.MIN_MINUTES.toFloat()..pl.MAX_MINUTES.toFloat(),
+                        steps = (pl.MAX_MINUTES - pl.MIN_MINUTES) / 5 - 1,
+                        modifier = Modifier.padding(start = 44.dp),
+                    )
+                }
+            }
+            item {
+                Toggle(
+                    Icons.Rounded.FormatListNumbered, "Number playlists by plays",
+                    if (settings.numberByPlays) "The most played saved playlist is 1, the next 2\u2026 and they move as you listen"
+                    else "Off: a playlist keeps its number until you change it",
+                    settings.numberByPlays,
+                ) { on -> container.scope.launch { container.settings.setNumberByPlays(on) } }
+            }
+            item {
+                var done by remember { mutableStateOf<String?>(null) }
+                Setting(
+                    Icons.AutoMirrored.Rounded.Sort, "Renumber by plays now",
+                    done ?: "Most played saved playlist becomes 1, the next 2, and so on",
+                ) {
+                    container.scope.launch {
+                        val n = container.library.numberByPlays()
+                        done = if (n == 0) "Already in order: the most played is 1" else "Renumbered $n playlists: the most played is now 1"
+                    }
                 }
             }
 

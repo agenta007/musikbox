@@ -70,7 +70,14 @@ class VoiceControl(private val context: Context, private val container: () -> Ap
         if (!container().settings.current.voiceCommands) return
         if (!hasMicrophone) { _state.value = VoiceState.NeedsMicrophone; return }
         runCatching { ContextCompat.startForegroundService(context, Intent(context, VoiceService::class.java)) }
-            .onFailure { _state.value = VoiceState.Failed("Couldn't start listening: ${it.message}") }
+            .onFailure {
+                // Android keeps the microphone closed for apps in the background (a pause from the
+                // notification or a headset); opening the app starts listening.
+                _state.value = VoiceState.Failed(
+                    if (it is android.app.ForegroundServiceStartNotAllowedException) "Open musikbox to start listening"
+                    else "Couldn't start listening: ${it.message}",
+                )
+            }
     }
 
     fun stop() {

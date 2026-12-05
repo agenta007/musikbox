@@ -219,6 +219,13 @@ fun HomeScreen(
                 }
             }
 
+            // A fixed link to scout's tracks pool, whatever the sort.
+            state.pool?.let { pool ->
+                item(key = "pool") {
+                    PlaylistRow(pool, { onOpenPlaylist(pool.id) }, isActive(pool), player.isPlaying, onMore = { showActions(pool) }, onDoubleClick = { container.player.startPlaylist(pool.id) })
+                }
+            }
+
             if (state.recent.isNotEmpty()) {
                 item(key = "recent-title") { SectionTitle("Jump back in") }
                 item(key = "recent") {

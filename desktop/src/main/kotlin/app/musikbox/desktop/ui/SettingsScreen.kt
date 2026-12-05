@@ -154,6 +154,53 @@ fun SettingsScreen() {
                 }
             }
 
+            item { Section("Voice commands") }
+            item {
+                SettingRow(
+                    "Listen when paused",
+                    if (settings.listenWhenPaused) "When the music pauses or stops, voice commands switch on, and off again after ${app.musikbox.voice.PauseListening.label(settings.listenMinutes)} without music"
+                    else "Off: voice commands are only on when you switch them on",
+                ) {
+                    Switch(settings.listenWhenPaused, { on -> c.settings.update { it.copy(listenWhenPaused = on) } })
+                }
+            }
+            if (settings.listenWhenPaused) item {
+                val pl = app.musikbox.voice.PauseListening
+                var minutes by remember(settings.listenMinutes) { mutableStateOf(settings.listenMinutes.toFloat()) }
+                SettingRow("Stop listening after", "How long to wait for \u201cplay\u201d after a pause before the microphone closes") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Slider(
+                            value = minutes, onValueChange = { minutes = it },
+                            onValueChangeFinished = { c.settings.update { it.copy(listenMinutes = (minutes / 5).roundToInt() * 5) } },
+                            valueRange = pl.MIN_MINUTES.toFloat()..pl.MAX_MINUTES.toFloat(),
+                            steps = (pl.MAX_MINUTES - pl.MIN_MINUTES) / 5 - 1,
+                            modifier = Modifier.width(220.dp),
+                        )
+                        Text(
+                            pl.label((minutes / 5).roundToInt() * 5),
+                            style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(76.dp).padding(start = 10.dp),
+                        )
+                    }
+                }
+            }
+            item {
+                var done by remember(settings.numberByPlays) { mutableStateOf<String?>(null) }
+                SettingRow(
+                    "Number playlists by plays",
+                    done ?: if (settings.numberByPlays) "The most played saved playlist is 1, the next 2\u2026 and they move as you listen"
+                    else "Off: a playlist keeps its number until you change it",
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            val n = c.library.numberByPlays()
+                            done = if (n == 0) "Already in order: the most played is 1" else "Renumbered $n playlists: the most played is now 1"
+                        }) { Text("Renumber now") }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(settings.numberByPlays, { on -> c.settings.update { it.copy(numberByPlays = on) } })
+                    }
+                }
+            }
+
             item { Section("Scout") }
             item {
                 var url by remember(settings.scoutUrl) { mutableStateOf(settings.scoutUrl) }

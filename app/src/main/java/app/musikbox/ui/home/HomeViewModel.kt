@@ -26,6 +26,8 @@ data class HomeUiState(
     val recent: List<PlaylistItem> = emptyList(),
     /** ⭐ starred songs as a list; null before the first sync. */
     val liked: PlaylistItem? = null,
+    /** scout's tracks pool playlist, linked under the liked songs; null when the server has none. */
+    val pool: PlaylistItem? = null,
     /** Bookmarked playlists. */
     val saved: List<PlaylistItem> = emptyList(),
     val playlists: List<PlaylistItem> = emptyList(),
@@ -68,7 +70,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val sorted = filtered.sortedForPlaylists(s, reversed) { it.sortFields() }
         // Saved playlists follow the same order as the full list.
         val savedSorted = saved.sortedForPlaylists(s, reversed) { it.sortFields() }
-        HomeUiState(true, recent, liked, savedSorted, sorted, all.size, f, s, reversed, q, sync)
+        HomeUiState(true, recent, liked, app.musikbox.data.TracksPool.find(all) { it.name }, savedSorted, sorted, all.size, f, s, reversed, q, sync)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     val downloads: StateFlow<DownloadsSummary> = combine(

@@ -144,6 +144,10 @@ fun Sidebar(modifier: Modifier = Modifier) {
                 if (q.isEmpty()) liked?.let { l ->
                     item(key = "liked") { SidebarPlaylist(l, nav, player.sourcePlaylistId == l.id, player.isPlaying, menu, onDisk(l)) }
                 }
+                // A fixed link to scout's tracks pool, whatever the sort.
+                if (q.isEmpty()) app.musikbox.data.TracksPool.find(playlists) { it.name }?.let { pool ->
+                    item(key = "pool") { SidebarPlaylist(pool, nav, player.sourcePlaylistId == pool.id, player.isPlaying, menu, onDisk(pool)) }
+                }
                 if (q.isEmpty() && saved.isNotEmpty()) {
                     item { SectionLabel("Saved") }
                     items(saved, key = { "f" + it.id }) { p -> SidebarPlaylist(p, nav, player.sourcePlaylistId == p.id, player.isPlaying, menu, onDisk(p)) }

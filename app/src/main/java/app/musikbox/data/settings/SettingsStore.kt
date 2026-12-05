@@ -54,6 +54,12 @@ data class AppSettings(
     val voiceCommands: Boolean = false,
     /** Seconds the next song overlaps the end of the one before; 0 = off (see [app.musikbox.audio.Crossfade]). */
     val crossfadeSeconds: Int = 0,
+    /** Voice commands switch on when the music pauses or stops (see [app.musikbox.voice.PauseListening]). */
+    val listenWhenPaused: Boolean = true,
+    /** ...and off again after this many minutes without music. */
+    val listenMinutes: Int = app.musikbox.voice.PauseListening.DEFAULT_MINUTES,
+    /** Saved playlists are numbered by plays, the most played 1, and kept so as songs are played. */
+    val numberByPlays: Boolean = false,
     val cacheSizeMb: Int = 2048,
     val lastSyncAt: Long = 0L,
     // ---- Device sync ----
@@ -94,6 +100,9 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val pureBlack = booleanPreferencesKey("pure_black")
         val voiceCommands = booleanPreferencesKey("voice_commands")
         val crossfade = intPreferencesKey("crossfade_seconds")
+        val listenWhenPaused = booleanPreferencesKey("listen_when_paused")
+        val listenMinutes = intPreferencesKey("listen_minutes")
+        val numberByPlays = booleanPreferencesKey("number_by_plays")
         val cacheSize = intPreferencesKey("cache_size_mb")
         val lastSync = longPreferencesKey("last_sync")
         val deviceId = stringPreferencesKey("device_id")
@@ -145,6 +154,9 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             pureBlack = this[Keys.pureBlack] ?: false,
             voiceCommands = this[Keys.voiceCommands] ?: false,
             crossfadeSeconds = this[Keys.crossfade] ?: 0,
+            listenWhenPaused = this[Keys.listenWhenPaused] ?: true,
+            listenMinutes = this[Keys.listenMinutes] ?: app.musikbox.voice.PauseListening.DEFAULT_MINUTES,
+            numberByPlays = this[Keys.numberByPlays] ?: false,
             cacheSizeMb = this[Keys.cacheSize] ?: 2048,
             lastSyncAt = this[Keys.lastSync] ?: 0L,
             deviceId = this[Keys.deviceId],
@@ -212,6 +224,11 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     suspend fun setAutoDownloadAll(v: Boolean) = context.settingsDataStore.edit { it[Keys.autoDownload] = v }
     suspend fun setPureBlack(v: Boolean) = context.settingsDataStore.edit { it[Keys.pureBlack] = v }
     suspend fun setVoiceCommands(v: Boolean) = context.settingsDataStore.edit { it[Keys.voiceCommands] = v }
+    suspend fun setListenWhenPaused(v: Boolean) = context.settingsDataStore.edit { it[Keys.listenWhenPaused] = v }
+    suspend fun setListenMinutes(v: Int) = context.settingsDataStore.edit {
+        it[Keys.listenMinutes] = v.coerceIn(app.musikbox.voice.PauseListening.MIN_MINUTES, app.musikbox.voice.PauseListening.MAX_MINUTES)
+    }
+    suspend fun setNumberByPlays(v: Boolean) = context.settingsDataStore.edit { it[Keys.numberByPlays] = v }
     suspend fun setCrossfadeSeconds(v: Int) = context.settingsDataStore.edit { it[Keys.crossfade] = v.coerceIn(0, app.musikbox.audio.Crossfade.MAX_SECONDS) }
     suspend fun setCacheSizeMb(v: Int) = context.settingsDataStore.edit { it[Keys.cacheSize] = v }
     suspend fun setLastSync(v: Long) = context.settingsDataStore.edit { it[Keys.lastSync] = v }

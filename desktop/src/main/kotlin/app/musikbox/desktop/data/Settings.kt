@@ -45,6 +45,12 @@ data class DesktopSettings(
     val pureBlack: Boolean = false,
     /** Listen for "play 3" (the saved playlist with that number). */
     val voiceCommands: Boolean = false,
+    /** Voice commands switch on when the music pauses or stops (see [app.musikbox.voice.PauseListening]). */
+    val listenWhenPaused: Boolean = true,
+    /** ...and off again after this many minutes without music. */
+    val listenMinutes: Int = app.musikbox.voice.PauseListening.DEFAULT_MINUTES,
+    /** Saved playlists are numbered by plays, the most played 1, and kept so as songs are played. */
+    val numberByPlays: Boolean = false,
     /** Seconds the next song overlaps the end of the one before; 0 = off (see [app.musikbox.audio.Crossfade]). */
     val crossfadeSeconds: Int = 0,
     /** Keyboard shortcuts by action name; null or a missing action: the defaults (see [app.musikbox.desktop.ui.Shortcuts]). */
