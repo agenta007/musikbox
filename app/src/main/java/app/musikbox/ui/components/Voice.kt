@@ -1,5 +1,6 @@
 package app.musikbox.ui.components
 
+import app.musikbox.ui.tracksTextFocus
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -189,7 +190,7 @@ fun NumberDialog(name: String, current: Int?, holderOf: (Int) -> String?, word: 
                     value = field, onValueChange = { v -> field = v.copy(text = v.text.filter(Char::isDigit).take(2)) }, singleLine = true,
                     label = { Text("Number, 1–${PlaylistNumbers.MAX}") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.focusRequester(focus),
+                    modifier = Modifier.focusRequester(focus).tracksTextFocus(),
                 )
                 if (holder != null) Text(
                     "Number $n belongs to $holder.",

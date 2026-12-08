@@ -51,6 +51,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
+import app.musikbox.shortcuts.KeyCombo
+import app.musikbox.shortcuts.ShortcutAction
 
 /** What the dialog is for: a new key for [action], or another key in place of [replacing]. */
 private data class Recording(val action: ShortcutAction, val replacing: KeyCombo?)
@@ -78,7 +80,7 @@ fun ShortcutSettings() {
             )
             if (settings.shortcuts != null) TextButton(onClick = { save(Shortcuts.bindings(null)) }) { Text("Reset to defaults") }
         }
-        ShortcutAction.entries.forEach { action ->
+        Shortcuts.actions.forEach { action ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(action.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(220.dp))
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -162,7 +164,7 @@ private fun RecordDialog(
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
                             when {
                                 e.key == Key.Escape -> onDismiss()
-                                KeyCombo.isModifier(e.key.nativeKeyCode) -> Unit // wait for the key itself
+                                AwtKeys.isModifier(e.key.nativeKeyCode) -> Unit // wait for the key itself
                                 else -> pressed = KeyCombo(e.key.nativeKeyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed, e.isMetaPressed)
                             }
                             true

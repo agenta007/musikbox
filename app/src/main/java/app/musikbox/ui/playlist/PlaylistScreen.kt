@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +68,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.musikbox.ui.LocalAppContainer
 import app.musikbox.ui.LocalBottomInset
 import app.musikbox.ui.LocalSnackbar
+import app.musikbox.ui.Shortcuts
+import app.musikbox.ui.tracksTextFocus
 import app.musikbox.ui.components.AddToPlaylistSheet
 import app.musikbox.ui.components.ConfirmDialog
 import app.musikbox.ui.components.CoverArt
@@ -112,6 +115,17 @@ fun PlaylistScreen(playlistId: String, onBack: () -> Unit) {
         state.tracks.withIndex().filter { (_, t) -> matchesSearch(query, t.song.title, t.song.artist, t.song.album) }
     }
     BackHandler(enabled = searching) { searching = false; query = "" }
+    // Ctrl + L (keyboard shortcut): open the search, or put the cursor back in it.
+    val searchFocus = remember { FocusRequester() }
+    var focusSearch by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        Shortcuts.searchInPlaylist.collect {
+            if (state.tracks.isEmpty()) return@collect
+            searching = true
+            focusSearch++
+            listState.scrollToItem(1) // just below the header
+        }
+    }
 
     val barAlpha by remember {
         derivedStateOf {
@@ -273,8 +287,7 @@ fun PlaylistScreen(playlistId: String, onBack: () -> Unit) {
 
             if (searching) {
                 item(key = "search") {
-                    val focus = remember { FocusRequester() }
-                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    LaunchedEffect(focusSearch) { runCatching { searchFocus.requestFocus() } }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -285,7 +298,7 @@ fun PlaylistScreen(playlistId: String, onBack: () -> Unit) {
                             IconButton(onClick = { searching = false; query = "" }) { Icon(Icons.Rounded.Close, "Close search") }
                         },
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(searchFocus).tracksTextFocus(),
                     )
                     if (query.isNotBlank()) {
                         Text(

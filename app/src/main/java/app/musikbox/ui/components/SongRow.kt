@@ -1,5 +1,6 @@
 package app.musikbox.ui.components
 
+import androidx.compose.material.icons.rounded.RingVolume
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,6 +138,8 @@ fun SongRow(
 @Composable
 fun SongMenu(song: SongEntity, actions: SongActions) {
     var open by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    if (exporting) ExportDialog(song) { exporting = false }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Rounded.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -151,6 +154,7 @@ fun SongMenu(song: SongEntity, actions: SongActions) {
             MenuItem("Add to queue", Icons.AutoMirrored.Rounded.QueueMusic) { open = false; actions.onEnqueue(song) }
             actions.onRadio?.let { radio -> MenuItem("Start radio", Icons.Rounded.Radio) { open = false; radio(song) } }
             MenuItem("Add to playlist…", Icons.AutoMirrored.Rounded.PlaylistAdd) { open = false; actions.onAddToPlaylist(song) }
+            MenuItem("Export / ringtone…", Icons.Rounded.RingVolume) { open = false; exporting = true }
             MenuItem(
                 if (song.starred) "Unstar" else "Star",
                 if (song.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,

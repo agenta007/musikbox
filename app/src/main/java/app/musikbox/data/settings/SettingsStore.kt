@@ -72,6 +72,8 @@ data class AppSettings(
     val manualPeers: List<String> = emptyList(),
     /** This phone's equalizer. Not synced: the right sound depends on the speakers or headphones. */
     val equalizer: EqSettings = EqSettings(),
+    /** Keyboard shortcuts changed in Settings, by action name; null: as they came. Not synced: keys differ per device. */
+    val shortcuts: Map<String, List<app.musikbox.shortcuts.KeyCombo>>? = null,
 )
 
 class SettingsStore(private val context: Context, scope: CoroutineScope) {
@@ -112,6 +114,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val shareDownloads = booleanPreferencesKey("share_download_list")
         val manualPeers = stringSetPreferencesKey("manual_peers")
         val equalizer = stringPreferencesKey("equalizer")
+        val shortcuts = stringPreferencesKey("keyboard_shortcuts")
     }
 
     private val flow = context.settingsDataStore.data.map { it.toSettings() }
@@ -148,7 +151,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             playlistSort = PlaylistSort.parse(this[Keys.playlistSort]),
             playlistSortReversed = this[Keys.playlistSortReversed] ?: false,
             radioFavorites = this[Keys.radioFavorites]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
-            radioPrefs = this[Keys.radioPrefs]?.let { runCatching { radioJson.decodeFromString(radioPrefsSerializer, it) }.getOrNull() }.orEmpty(),
+            radioPrefs = this[Keys.radioPrefs]?.let { runCatching { prefsJson.decodeFromString(radioPrefsSerializer, it) }.getOrNull() }.orEmpty(),
             radioCategory = this[Keys.radioCategory],
             radioCountry = this[Keys.radioCountry],
             pureBlack = this[Keys.pureBlack] ?: false,
@@ -166,6 +169,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             shareDownloadList = this[Keys.shareDownloads] ?: false,
             manualPeers = this[Keys.manualPeers]?.sorted().orEmpty(),
             equalizer = EqSettings.decode(this[Keys.equalizer]),
+            shortcuts = this[Keys.shortcuts]?.let { runCatching { prefsJson.decodeFromString(shortcutsSerializer, it) }.getOrNull() },
         )
     }
 
@@ -200,11 +204,11 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     suspend fun updateRadio(block: (Map<String, app.musikbox.sync.PrefRecord>) -> Map<String, app.musikbox.sync.PrefRecord>) =
         context.settingsDataStore.edit { prefs ->
             val now = System.currentTimeMillis()
-            val current = prefs[Keys.radioPrefs]?.let { runCatching { radioJson.decodeFromString(radioPrefsSerializer, it) }.getOrNull() }
+            val current = prefs[Keys.radioPrefs]?.let { runCatching { prefsJson.decodeFromString(radioPrefsSerializer, it) }.getOrNull() }
                 // Older versions kept only the list: give it records (and numbers) once.
                 ?: app.musikbox.radio.RadioFavorites.fromList(prefs[Keys.radioFavorites]?.split('\n')?.filter { it.isNotBlank() }.orEmpty())
             val next = app.musikbox.radio.RadioFavorites.fixed(block(current), now)
-            prefs[Keys.radioPrefs] = radioJson.encodeToString(radioPrefsSerializer, next)
+            prefs[Keys.radioPrefs] = prefsJson.encodeToString(radioPrefsSerializer, next)
             prefs[Keys.radioFavorites] = app.musikbox.radio.RadioFavorites.list(next).joinToString("\n")
         }
 
@@ -230,13 +234,20 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     }
     suspend fun setNumberByPlays(v: Boolean) = context.settingsDataStore.edit { it[Keys.numberByPlays] = v }
     suspend fun setCrossfadeSeconds(v: Int) = context.settingsDataStore.edit { it[Keys.crossfade] = v.coerceIn(0, app.musikbox.audio.Crossfade.MAX_SECONDS) }
+    suspend fun setShortcuts(v: Map<String, List<app.musikbox.shortcuts.KeyCombo>>?) = context.settingsDataStore.edit {
+        if (v == null) it.remove(Keys.shortcuts) else it[Keys.shortcuts] = prefsJson.encodeToString(shortcutsSerializer, v)
+    }
     suspend fun setCacheSizeMb(v: Int) = context.settingsDataStore.edit { it[Keys.cacheSize] = v }
     suspend fun setLastSync(v: Long) = context.settingsDataStore.edit { it[Keys.lastSync] = v }
 }
 
 val AppSettings.downloadRules get() = app.musikbox.data.DownloadRules(all = autoDownloadAll, saved = autoDownloadSaved, liked = autoDownloadLiked)
 
-private val radioJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+private val prefsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 private val radioPrefsSerializer = kotlinx.serialization.builtins.MapSerializer(
     kotlinx.serialization.serializer<String>(), app.musikbox.sync.PrefRecord.serializer(),
+)
+private val shortcutsSerializer = kotlinx.serialization.builtins.MapSerializer(
+    kotlinx.serialization.serializer<String>(),
+    kotlinx.serialization.builtins.ListSerializer(app.musikbox.shortcuts.KeyCombo.serializer()),
 )

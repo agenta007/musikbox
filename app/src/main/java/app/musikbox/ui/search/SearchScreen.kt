@@ -1,5 +1,6 @@
 package app.musikbox.ui.search
 
+import app.musikbox.ui.tracksTextFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -198,7 +199,7 @@ fun SearchScreen(initialQuery: String = "", onBack: () -> Unit, onOpenPlaylist: 
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).tracksTextFocus(),
                     )
                 }
                 if (query.isNotEmpty()) {

@@ -53,8 +53,10 @@ data class DesktopSettings(
     val numberByPlays: Boolean = false,
     /** Seconds the next song overlaps the end of the one before; 0 = off (see [app.musikbox.audio.Crossfade]). */
     val crossfadeSeconds: Int = 0,
+    /** The folder songs were last exported to; null: the Music folder. */
+    val exportDir: String? = null,
     /** Keyboard shortcuts by action name; null or a missing action: the defaults (see [app.musikbox.desktop.ui.Shortcuts]). */
-    val shortcuts: Map<String, List<app.musikbox.desktop.ui.KeyCombo>>? = null,
+    val shortcuts: Map<String, List<app.musikbox.shortcuts.KeyCombo>>? = null,
     val cacheSizeMb: Int = 2048,
     val lastSyncAt: Long = 0L,
     val volume: Int = 80,

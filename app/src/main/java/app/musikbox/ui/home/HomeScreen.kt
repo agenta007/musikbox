@@ -1,5 +1,6 @@
 package app.musikbox.ui.home
 
+import app.musikbox.ui.tracksTextFocus
 import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
@@ -469,7 +470,7 @@ private fun PlaylistSearchField(query: String, onChange: (String) -> Unit, onDon
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onDone() }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().tracksTextFocus(),
             )
         }
         if (query.isNotEmpty()) {

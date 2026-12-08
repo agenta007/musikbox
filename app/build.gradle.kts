@@ -124,6 +124,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.transformer)
 
     implementation(libs.coil.compose)
     // Offline speech recognition for "hey musikbox, play 3"; the model is downloaded when first switched on.

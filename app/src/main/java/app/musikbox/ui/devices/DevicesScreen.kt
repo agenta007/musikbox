@@ -1,5 +1,6 @@
 package app.musikbox.ui.devices
 
+import app.musikbox.ui.tracksTextFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -163,7 +164,7 @@ fun DevicesScreen(onBack: () -> Unit) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { addPeer() }),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).tracksTextFocus(),
                     )
                     Spacer(Modifier.width(8.dp))
                     FilledTonalButton(onClick = ::addPeer, enabled = newPeer.isNotBlank()) { Text("Add") }

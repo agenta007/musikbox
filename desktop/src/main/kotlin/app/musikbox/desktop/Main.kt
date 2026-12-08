@@ -5,8 +5,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.nativeKeyCode
 import kotlinx.coroutines.launch
 import app.musikbox.desktop.ui.Shortcuts
-import app.musikbox.desktop.ui.ShortcutAction
-import app.musikbox.desktop.ui.KeyCombo
+import app.musikbox.shortcuts.ShortcutAction
+import app.musikbox.shortcuts.KeyCombo
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider

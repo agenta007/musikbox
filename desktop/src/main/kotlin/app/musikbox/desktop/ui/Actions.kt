@@ -59,6 +59,8 @@ fun rememberSongMenu(onRemove: ((Song) -> Unit)? = null): SongMenu {
     val snackbar = LocalSnackbar.current
     var addTarget by remember { mutableStateOf<List<Song>?>(null) }
     addTarget?.let { AddToPlaylistDialog(it) { addTarget = null } }
+    var exporting by remember { mutableStateOf<Song?>(null) }
+    exporting?.let { ExportDialog(it) { exporting = null } }
     return remember(onRemove) {
         SongMenu { song ->
             buildList {
@@ -72,6 +74,7 @@ fun rememberSongMenu(onRemove: ((Song) -> Unit)? = null): SongMenu {
                 })
                 add(ContextMenuItem("Start radio") { startRadio(c, snackbar, song) })
                 add(ContextMenuItem("Add to playlist…") { addTarget = listOf(song) })
+                add(ContextMenuItem("Export / trim…") { exporting = song })
                 add(ContextMenuItem(if (song.starred) "Unstar" else "Star") {
                     c.scope.launch { c.library.toggleStar(song).onFailure { snackbar.showSnackbar("Couldn't reach the server") } }
                 })

@@ -52,6 +52,7 @@ class DesktopContainer {
     val api = SubsonicClient(okHttp) { settings.current.credentials }
     val downloads = Downloads(AppPaths.downloadsDir, api, okHttp, scope)
     val streamCache = StreamCache(AppPaths.audioCacheDir, { settings.current.cacheSizeMb * 1024L * 1024L }, okHttp, scope)
+    val exporter = app.musikbox.desktop.player.SongExporter(api, downloads, streamCache, okHttp)
     val library = Library(api, settings, downloads, scope)
     val mpv = Mpv()
     val equalizer = EqualizerController(settings.current.equalizer, scope) { eq ->

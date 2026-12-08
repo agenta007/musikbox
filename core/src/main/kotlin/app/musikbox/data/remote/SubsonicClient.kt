@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -39,14 +40,26 @@ class SubsonicClient(
         return b.build()
     }
 
+    /**
+     * A plain GET, unless the URL would get long (a playlist of hundreds of songs): proxies refuse
+     * those (nginx at 8 KB, with HTTP 414). Then the method's parameters go in a form body instead
+     * (OpenSubsonic `formPost`; Navidrome reads both); the sign-in ones stay in the URL.
+     */
+    private fun request(method: String, creds: Credentials, params: List<Pair<String, String>>): Request {
+        val get = url(method, creds, params)
+        if (get.toString().length <= MAX_GET_URL) return Request.Builder().url(get).build()
+        val form = FormBody.Builder().apply { params.forEach { (k, v) -> add(k, v) } }.build()
+        return Request.Builder().url(url(method, creds)).post(form).build()
+    }
+
     private suspend fun call(
         method: String,
         params: List<Pair<String, String>> = emptyList(),
         creds: Credentials = credentials() ?: throw SubsonicException(10, "Not signed in"),
     ): SubsonicResponse = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url(method, creds, params)).build()
+        val request = request(method, creds, params)
         http.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("Server returned HTTP ${resp.code}")
+            if (!resp.isSuccessful) throw httpError(resp.code, posted = request.method == "POST")
             val body = resp.body?.string() ?: throw IOException("Empty response")
             val envelope = try {
                 json.decodeFromString<SubsonicEnvelope>(body)
@@ -176,6 +189,18 @@ class SubsonicClient(
     companion object {
         const val API_VERSION = "1.16.1"
         const val CLIENT_NAME = "musikbox"
+
+        /** Longer GET URLs go as a form POST: 2,000 characters gets through any server or proxy. */
+        const val MAX_GET_URL = 2_000
+
+        private fun httpError(code: Int, posted: Boolean): IOException = IOException(
+            when {
+                code == 414 -> "The request was too long for the server or its proxy (HTTP 414)"
+                posted && (code == 405 || code == 501) ->
+                    "The server doesn't accept long requests sent as a form (HTTP $code); try fewer songs at once"
+                else -> "Server returned HTTP $code"
+            },
+        )
 
         /** Normalizes user input like "music.local:4533/" into "http(s)://music.local:4533". */
         fun normalizeServerUrl(raw: String): String {

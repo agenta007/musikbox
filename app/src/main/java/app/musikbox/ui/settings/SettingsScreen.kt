@@ -1,5 +1,6 @@
 package app.musikbox.ui.settings
 
+import app.musikbox.ui.tracksTextFocus
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Timer
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Wifi
@@ -83,7 +85,7 @@ private val bitrates = listOf(0 to "Original", 320 to "320 kbps", 256 to "256 kb
 private val cacheSizes = listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 4096 to "4 GB", 8192 to "8 GB", 16384 to "16 GB")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads: () -> Unit, onOpenDevices: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads: () -> Unit, onOpenDevices: () -> Unit, onOpenShortcuts: () -> Unit) {
     val container = LocalAppContainer.current
     val snackbar = LocalSnackbar.current
     val settings by container.settings.settings.collectAsStateWithLifecycle()
@@ -350,6 +352,16 @@ fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads:
                 }
             }
 
+            item { Section("Keyboard") }
+            item {
+                Setting(
+                    Icons.Rounded.Keyboard, "Keyboard shortcuts",
+                    if (settings.shortcuts != null) "For a keyboard plugged in or paired · your own keys"
+                    else "For a keyboard plugged in or paired: Space plays and pauses, Ctrl + L searches a playlist",
+                    onOpenShortcuts,
+                )
+            }
+
             item { Section("Appearance") }
             item {
                 Toggle(Icons.Rounded.Contrast, "Pure black", "True black background for OLED screens", settings.pureBlack) { on ->
@@ -389,7 +401,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads:
             title = { Text("LRCLIB server") },
             text = {
                 Column {
-                    OutlinedTextField(url, { url = it }, singleLine = true, label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(url, { url = it }, singleLine = true, label = { Text("Address") }, modifier = Modifier.fillMaxWidth().tracksTextFocus())
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "LRCLIB is free and open source; you can run your own copy and enter its address here.",
@@ -419,7 +431,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads:
                 Column {
                     OutlinedTextField(
                         url, { url = it }, singleLine = true, label = { Text("Address") },
-                        placeholder = { Text("https://music.example.com/scout") }, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("https://music.example.com/scout") }, modifier = Modifier.fillMaxWidth().tracksTextFocus(),
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(

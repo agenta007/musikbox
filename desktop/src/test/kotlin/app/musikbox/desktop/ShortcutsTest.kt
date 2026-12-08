@@ -1,7 +1,9 @@
 package app.musikbox.desktop
 
-import app.musikbox.desktop.ui.KeyCombo
-import app.musikbox.desktop.ui.ShortcutAction
+import app.musikbox.desktop.ui.AwtKeys
+import app.musikbox.desktop.ui.label
+import app.musikbox.shortcuts.KeyCombo
+import app.musikbox.shortcuts.ShortcutAction
 import app.musikbox.desktop.ui.Shortcuts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,7 +52,7 @@ class ShortcutsTest {
         val stored = mapOf(ShortcutAction.PlayPause.name to listOf(KeyCombo(KeyEvent.VK_P)))
         val b = Shortcuts.bindings(stored)
         assertEquals(listOf(KeyCombo(KeyEvent.VK_P)), b[ShortcutAction.PlayPause])
-        assertEquals(ShortcutAction.SearchInPlaylist.defaults, b[ShortcutAction.SearchInPlaylist])
+        assertEquals(Shortcuts.defaults[ShortcutAction.SearchInPlaylist], b[ShortcutAction.SearchInPlaylist])
     }
 
     @Test fun whileTypingOnlyCommandKeysOfTextSafeActions() {
@@ -62,8 +64,8 @@ class ShortcutsTest {
     }
 
     @Test fun modifiersAloneAreNotShortcuts() {
-        assertTrue(KeyCombo.isModifier(KeyEvent.VK_CONTROL))
-        assertTrue(KeyCombo.isModifier(KeyEvent.VK_SHIFT))
-        assertFalse(KeyCombo.isModifier(KeyEvent.VK_L))
+        assertTrue(AwtKeys.isModifier(KeyEvent.VK_CONTROL))
+        assertTrue(AwtKeys.isModifier(KeyEvent.VK_SHIFT))
+        assertFalse(AwtKeys.isModifier(KeyEvent.VK_L))
     }
 }

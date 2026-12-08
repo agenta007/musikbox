@@ -6,10 +6,17 @@ import app.musikbox.ui.radio.RadioScreen
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.KeyEvent
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.SideEffect
+import androidx.navigation.NavHostController
+import app.musikbox.shortcuts.ShortcutAction
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,6 +68,7 @@ import app.musikbox.ui.player.NowPlayingScreen
 import app.musikbox.ui.playlist.PlaylistScreen
 import app.musikbox.ui.search.SearchScreen
 import app.musikbox.ui.settings.SettingsScreen
+import app.musikbox.ui.settings.ShortcutsScreen
 import app.musikbox.ui.theme.MusikboxTheme
 import kotlinx.serialization.Serializable
 
@@ -70,6 +78,7 @@ import kotlinx.serialization.Serializable
 @Serializable object NowPlayingRoute
 @Serializable data class SearchRoute(val query: String = "")
 @Serializable object SettingsRoute
+@Serializable object ShortcutsRoute
 @Serializable object DownloadsRoute
 @Serializable object DiscoverRoute
 @Serializable object DevicesRoute
@@ -96,6 +105,10 @@ class MainActivity : ComponentActivity() {
         // The microphone may only be opened while the app is on screen; resume listening if it's on.
         (application as MusikboxApp).container.voice.start()
     }
+
+    /** A keyboard's shortcuts (Settings → Keyboard shortcuts) go first; other keys to the screen. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        Shortcuts.handle(event, (application as MusikboxApp).container, this) || super.dispatchKeyEvent(event)
 }
 
 @Composable
@@ -115,6 +128,7 @@ private fun MusikboxRoot(container: AppContainer) {
                 !dest.hasRoute<NowPlayingRoute>() && !dest.hasRoute<RadioPlayerRoute>() && !dest.hasRoute<LoginRoute>()
 
             if (signedIn) NotificationPermission()
+            KeyboardShortcuts(container, nav, snackbar, onPlaylist = dest?.hasRoute<PlaylistRoute>() == true)
 
             Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
             Box(Modifier.fillMaxSize()) {
@@ -187,8 +201,10 @@ private fun MusikboxRoot(container: AppContainer) {
                                 onSignedOut = { nav.navigate(LoginRoute) { popUpTo(0) { inclusive = true } } },
                                 onOpenDownloads = { nav.navigate(DownloadsRoute) },
                                 onOpenDevices = { nav.navigate(DevicesRoute) },
+                                onOpenShortcuts = { nav.navigate(ShortcutsRoute) },
                             )
                         }
+                        composable<ShortcutsRoute> { ShortcutsScreen(onBack = { nav.popBackStack() }) }
                         composable<NowPlayingRoute>(
                             enterTransition = { slideInVertically(tween(380)) { it } },
                             exitTransition = { fadeOut(tween(200)) },
@@ -234,6 +250,39 @@ private fun MusikboxRoot(container: AppContainer) {
                     )
                 }
             }
+            }
+        }
+    }
+}
+
+/** The keyboard shortcuts that go somewhere, or say something (see [Shortcuts]). */
+@Composable
+private fun KeyboardShortcuts(container: AppContainer, nav: NavHostController, snackbar: SnackbarHostState, onPlaylist: Boolean) {
+    val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    SideEffect { Shortcuts.onPlaylist = onPlaylist }
+    LaunchedEffect(nav) {
+        Shortcuts.screen.collect { action ->
+            val player = container.player.state.value
+            when (action) {
+                ShortcutAction.Search -> nav.navigate(SearchRoute()) { launchSingleTop = true }
+                ShortcutAction.NowPlaying -> when {
+                    player.isRadio -> nav.navigate(RadioPlayerRoute) { launchSingleTop = true }
+                    player.hasMedia -> nav.navigate(NowPlayingRoute) { launchSingleTop = true }
+                }
+                ShortcutAction.Home -> nav.popBackStack<HomeRoute>(inclusive = false)
+                // Like the back button (a playlist's search closes first), but never out of the app:
+                // on Home nothing is waiting for back, and then the key does nothing.
+                ShortcutAction.Back -> back?.takeIf { it.hasEnabledCallbacks() }?.onBackPressed()
+                // Its own coroutine: the message stays a few seconds, other keys don't wait for it.
+                ShortcutAction.StarSong -> player.song?.let { now ->
+                    launch {
+                        val song = container.library.song(now.id).first() ?: now
+                        container.library.toggleStar(song)
+                            .onSuccess { snackbar.showSnackbar(if (song.starred) "Unstarred “${song.title}”" else "Starred “${song.title}”") }
+                            .onFailure { snackbar.showSnackbar("Couldn't reach the server") }
+                    }
+                }
+                else -> Unit
             }
         }
     }

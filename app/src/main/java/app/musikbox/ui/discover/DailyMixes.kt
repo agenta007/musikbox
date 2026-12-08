@@ -1,5 +1,6 @@
 package app.musikbox.ui.discover
 
+import app.musikbox.ui.tracksTextFocus
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -141,7 +142,7 @@ private fun GenrePicker(available: List<GenreDto>, initial: List<String>, onDism
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
                     placeholder = { Text("Search genres") }, shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().tracksTextFocus(),
                 )
                 Spacer(Modifier.height(10.dp))
                 Text("${selected.size} of $MAX_MIX_GENRES picked", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

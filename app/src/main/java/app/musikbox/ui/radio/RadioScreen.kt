@@ -1,5 +1,6 @@
 package app.musikbox.ui.radio
 
+import app.musikbox.ui.tracksTextFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +117,7 @@ fun RadioScreen(onBack: () -> Unit, onOpenCategory: (String) -> Unit, onOpenPlay
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ),
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear") } },
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp).tracksTextFocus(),
                 )
             } else {
                 Text("Radio", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
