@@ -108,7 +108,11 @@ fun LoginScreen() {
                 },
                 style = MaterialTheme.typography.displaySmall.copy(fontSize = 52.sp),
             )
-            Text("Your playlists, everywhere.\nConnect to your Navidrome or Subsonic server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Your playlists, everywhere.\nConnect to your Navidrome server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Navidrome is required. musikbox-server running alongside it is recommended.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(8.dp))
             Field(server, { server = it }, "Server address", Icons.Rounded.Dns, placeholder = "music.example.com")
             Field(user, { user = it }, "Username", Icons.Rounded.Person)
