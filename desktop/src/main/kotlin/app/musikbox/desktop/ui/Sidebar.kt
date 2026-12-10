@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -83,6 +84,7 @@ fun Sidebar(modifier: Modifier = Modifier) {
     val sync by c.library.syncState.collectAsState()
     val pending by c.downloads.pending.collectAsState()
     val peers by c.sync.peers.collectAsState()
+    val server by c.server.state.collectAsState()
     val syncedPeers = peers.count { it.state == app.musikbox.sync.PeerState.Synced }
     val menu = rememberPlaylistMenu()
     var query by remember { mutableStateOf("") }
@@ -111,6 +113,12 @@ fun Sidebar(modifier: Modifier = Modifier) {
             Icons.Rounded.Devices, "Devices", nav.current == Screen.Devices,
             badge = syncedPeers.takeIf { it > 0 }?.toString(),
         ) { nav.go(Screen.Devices) }
+        if (server.canManage) {
+            NavItem(
+                Icons.Rounded.Dns, "Server", nav.current == Screen.Server,
+                badge = server.pending.takeIf { it > 0 }?.toString(),
+            ) { nav.go(Screen.Server) }
+        }
         NavItem(Icons.Rounded.Settings, "Settings", nav.current == Screen.Settings) { nav.go(Screen.Settings) }
 
         Spacer(Modifier.height(14.dp))

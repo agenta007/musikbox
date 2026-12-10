@@ -61,7 +61,7 @@ private fun MainLayout(ui: AppUiState, snackbar: SnackbarHostState) {
     val c = LocalContainer.current
     val nav = LocalNav.current
     val player by c.player.state.collectAsState()
-    LaunchedEffect(Unit) { c.library.syncIfStale() }
+    LaunchedEffect(Unit) { c.library.syncIfStale(); c.server.start() }
     LaunchedEffect(player.error) {
         player.error?.let { snackbar.showSnackbar(it); c.player.dismissError() }
     }
@@ -83,6 +83,7 @@ private fun MainLayout(ui: AppUiState, snackbar: SnackbarHostState) {
                         Screen.Radio -> RadioScreen()
                         Screen.Devices -> DevicesScreen()
                         Screen.Settings -> SettingsScreen()
+                        Screen.Server -> ServerScreen()
                         Screen.NowPlaying -> NowPlayingScreen()
                     }
                 }

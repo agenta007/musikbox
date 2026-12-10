@@ -108,9 +108,9 @@ fun LoginScreen() {
                 },
                 style = MaterialTheme.typography.displaySmall.copy(fontSize = 52.sp),
             )
-            Text("Your playlists, everywhere.\nConnect to your Navidrome server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Your playlists, everywhere.\nConnect to your music server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "Navidrome is required. musikbox-server running alongside it is recommended.",
+                "musikbox-server suits it best. Navidrome and other Subsonic servers work too.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))

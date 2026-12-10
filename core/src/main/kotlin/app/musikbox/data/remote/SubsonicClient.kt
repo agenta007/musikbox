@@ -45,9 +45,9 @@ class SubsonicClient(
      * those (nginx at 8 KB, with HTTP 414). Then the method's parameters go in a form body instead
      * (OpenSubsonic `formPost`; Navidrome reads both); the sign-in ones stay in the URL.
      */
-    private fun request(method: String, creds: Credentials, params: List<Pair<String, String>>): Request {
+    private fun request(method: String, creds: Credentials, params: List<Pair<String, String>>, post: Boolean = false): Request {
         val get = url(method, creds, params)
-        if (get.toString().length <= MAX_GET_URL) return Request.Builder().url(get).build()
+        if (!post && get.toString().length <= MAX_GET_URL) return Request.Builder().url(get).build()
         val form = FormBody.Builder().apply { params.forEach { (k, v) -> add(k, v) } }.build()
         return Request.Builder().url(url(method, creds)).post(form).build()
     }
@@ -56,8 +56,9 @@ class SubsonicClient(
         method: String,
         params: List<Pair<String, String>> = emptyList(),
         creds: Credentials = credentials() ?: throw SubsonicException(10, "Not signed in"),
+        post: Boolean = false,
     ): SubsonicResponse = withContext(Dispatchers.IO) {
-        val request = request(method, creds, params)
+        val request = request(method, creds, params, post)
         http.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw httpError(resp.code, posted = request.method == "POST")
             val body = resp.body?.string() ?: throw IOException("Empty response")
@@ -77,6 +78,32 @@ class SubsonicClient(
     }
 
     suspend fun ping(creds: Credentials): SubsonicResponse = call("ping", creds = creds)
+
+    /** The signed-in account, or (for an admin) another, with its roles. */
+    suspend fun getUser(username: String): UserDto =
+        call("getUser", listOf("username" to username)).user ?: throw IOException("The server doesn't know $username")
+
+    suspend fun getUsers(): List<UserDto> = call("getUsers").users?.user.orEmpty()
+
+    /** A new account. Passwords travel in a POST body, never in a URL a proxy may log. */
+    suspend fun createUser(username: String, password: String, admin: Boolean, email: String = "") {
+        val params = listOf("username" to username, "password" to encPassword(password), "adminRole" to "$admin") +
+            listOfNotNull(email.takeIf { it.isNotBlank() }?.let { "email" to it })
+        call("createUser", params, post = true)
+    }
+
+    suspend fun updateUser(username: String, admin: Boolean? = null, password: String? = null) {
+        val params = listOf("username" to username) +
+            listOfNotNull(admin?.let { "adminRole" to "$it" }, password?.let { "password" to encPassword(it) })
+        call("updateUser", params, post = true)
+    }
+
+    suspend fun deleteUser(username: String) { call("deleteUser", listOf("username" to username)) }
+
+    suspend fun startScan(): ScanStatusDto = call("startScan").scanStatus ?: ScanStatusDto(scanning = true)
+    suspend fun getScanStatus(): ScanStatusDto = call("getScanStatus").scanStatus ?: ScanStatusDto()
+
+    private fun encPassword(password: String) = "enc:" + password.toByteArray().joinToString("") { "%02x".format(it) }
 
     suspend fun getPlaylists(): List<PlaylistDto> = call("getPlaylists").playlists?.playlist.orEmpty()
 

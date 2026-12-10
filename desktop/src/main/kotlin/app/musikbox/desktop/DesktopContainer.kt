@@ -50,6 +50,10 @@ class DesktopContainer {
         .build()
 
     val api = SubsonicClient(okHttp) { settings.current.credentials }
+    /** musikbox-server's own controls, when signed in to one as its admin. */
+    val server = app.musikbox.desktop.data.ServerAccess(
+        api, app.musikbox.data.remote.MusikboxServerApi(okHttp) { settings.current.credentials }, settings, scope,
+    )
     val downloads = Downloads(AppPaths.downloadsDir, api, okHttp, scope)
     val streamCache = StreamCache(AppPaths.audioCacheDir, { settings.current.cacheSizeMb * 1024L * 1024L }, okHttp, scope)
     val exporter = app.musikbox.desktop.player.SongExporter(api, downloads, streamCache, okHttp)

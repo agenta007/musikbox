@@ -54,7 +54,31 @@ data class SubsonicResponse(
     val lyrics: LegacyLyricsDto? = null,
     val genres: GenresDto? = null,
     val song: SongDto? = null,
+    val user: UserDto? = null,
+    val users: UsersDto? = null,
+    val scanStatus: ScanStatusDto? = null,
 )
+
+@Serializable
+data class UsersDto(val user: List<UserDto> = emptyList())
+
+/** An account on the server, with what it may do. */
+@Serializable
+data class UserDto(
+    val username: String = "",
+    val email: String? = null,
+    val adminRole: Boolean = false,
+    val streamRole: Boolean = true,
+    val downloadRole: Boolean = false,
+    val playlistRole: Boolean = false,
+    val shareRole: Boolean = false,
+    val podcastRole: Boolean = false,
+    val jukeboxRole: Boolean = false,
+    val maxBitRate: Int = 0,
+)
+
+@Serializable
+data class ScanStatusDto(val scanning: Boolean = false, val count: Long = 0)
 
 @Serializable
 data class GenresDto(val genre: List<GenreDto> = emptyList())

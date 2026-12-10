@@ -20,6 +20,8 @@ sealed interface Screen {
     data object Radio : Screen
     data object Devices : Screen
     data object Settings : Screen
+    /** musikbox-server's own controls, for its admins. */
+    data object Server : Screen
     data object NowPlaying : Screen
 }
 
