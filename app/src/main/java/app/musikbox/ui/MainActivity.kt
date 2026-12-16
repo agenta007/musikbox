@@ -18,6 +18,7 @@ import app.musikbox.shortcuts.ShortcutAction
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -85,6 +86,10 @@ import kotlinx.serialization.Serializable
 @Serializable object RadioRoute
 @Serializable data class RadioListRoute(val category: String)
 @Serializable object RadioPlayerRoute
+@Serializable object PoolRoute
+/** A smart playlist's rules (an empty id: a new one). */
+@Serializable data class SmartEditRoute(val id: String = "")
+@Serializable object StatsRoute
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,7 +101,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as MusikboxApp).container
         if (container.settings.current.credentials != null) container.player.connect()
+        if (savedInstanceState == null) app.musikbox.data.PoolNotifications.handle(intent)
         setContent { MusikboxRoot(container) }
+    }
+
+    /** Brought back by a notification (the activity is single-task). */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        app.musikbox.data.PoolNotifications.handle(intent)
     }
 
     override fun onStart() {
@@ -128,7 +141,16 @@ private fun MusikboxRoot(container: AppContainer) {
                 !dest.hasRoute<NowPlayingRoute>() && !dest.hasRoute<RadioPlayerRoute>() && !dest.hasRoute<LoginRoute>()
 
             if (signedIn) NotificationPermission()
+            // While the app is on screen, musikbox-server says when songs land in the tracks pool.
+            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            LaunchedEffect(signedIn) {
+                if (signedIn) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { container.pool.follow() }
+            }
             KeyboardShortcuts(container, nav, snackbar, onPlaylist = dest?.hasRoute<PlaylistRoute>() == true)
+            // A tap on the "new songs" notification opens the pool.
+            LaunchedEffect(signedIn) {
+                if (signedIn) app.musikbox.data.PoolNotifications.openRequests.collect { nav.navigate(PoolRoute) { launchSingleTop = true } }
+            }
 
             Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
             Box(Modifier.fillMaxSize()) {
@@ -155,11 +177,29 @@ private fun MusikboxRoot(container: AppContainer) {
                                 onOpenDownloads = { nav.navigate(DownloadsRoute) },
                                 onOpenDiscover = { nav.navigate(DiscoverRoute) },
                                 onOpenRadio = { nav.navigate(RadioRoute) },
+                                onOpenPool = { nav.navigate(PoolRoute) },
+                                onOpenStats = { nav.navigate(StatsRoute) },
+                                onNewSmart = { nav.navigate(SmartEditRoute()) },
                             )
                         }
+                        composable<PoolRoute> { app.musikbox.ui.pool.PoolScreen(onBack = { nav.popBackStack() }) }
                         composable<PlaylistRoute> { backStack ->
                             val route = backStack.toRoute<PlaylistRoute>()
-                            PlaylistScreen(route.id, onBack = { nav.popBackStack() })
+                            PlaylistScreen(route.id, onBack = { nav.popBackStack() }, onEditRules = { nav.navigate(SmartEditRoute(it)) })
+                        }
+                        composable<SmartEditRoute> { backStack ->
+                            val editId = backStack.toRoute<SmartEditRoute>().id
+                            app.musikbox.ui.smart.SmartPlaylistScreen(
+                                editId,
+                                onBack = { nav.popBackStack() },
+                                onSaved = { id ->
+                                    nav.popBackStack()
+                                    if (editId.isEmpty()) nav.navigate(PlaylistRoute(id))
+                                },
+                            )
+                        }
+                        composable<StatsRoute> {
+                            app.musikbox.ui.stats.StatsScreen(onBack = { nav.popBackStack() }, onSearch = { nav.navigate(SearchRoute(it)) })
                         }
                         composable<SearchRoute> { backStack ->
                             SearchScreen(

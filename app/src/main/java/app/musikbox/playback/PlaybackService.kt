@@ -12,8 +12,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import app.musikbox.AppContainer
 import app.musikbox.MusikboxApp
 import app.musikbox.R
@@ -32,9 +34,9 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
 
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private var crossfader: Crossfader? = null
 
     private val musicAttributes = AudioAttributes.Builder()
@@ -95,8 +97,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        val session = MediaSession.Builder(this, first.player)
-            .setCallback(SessionCallback(container))
+        val session = MediaLibrarySession.Builder(this, first.player, SessionCallback(container))
             .setSessionActivity(activityIntent)
             .build()
         this.session = session
@@ -114,13 +115,22 @@ class PlaybackService : MediaSessionService() {
             scope = scope,
         ).also { it.start() }
 
+        // The home-screen widget follows whichever player the session has (they swap in crossfades).
+        val widget = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                this@PlaybackService.session?.player?.let { NowPlayingWidget.show(this@PlaybackService, it, scope) }
+            }
+        }
+        first.player.addListener(widget)
+        second.player.addListener(widget)
+
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build()
                 .apply { setSmallIcon(R.drawable.ic_notification) },
         )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
@@ -132,6 +142,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        NowPlayingWidget.stopped(this)
         crossfader?.release()
         crossfader = null
         session?.run {
@@ -143,13 +154,96 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private inner class SessionCallback(private val container: AppContainer) : MediaSession.Callback {
+    /** The app's own controller, plus what a car browses with (see [CarLibrary]). */
+    private inner class SessionCallback(private val container: AppContainer) : MediaLibrarySession.Callback {
+        private val car = CarLibrary(this@PlaybackService, container)
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
-        ): ListenableFuture<MutableList<MediaItem>> =
-            Futures.immediateFuture(mediaItems.map(container.resolver::resolve).toMutableList())
+        ): ListenableFuture<MutableList<MediaItem>> {
+            // A car's picks and voice searches are worked out; the app's own items only need their streams.
+            if (mediaItems.none { car.handles(it) }) return Futures.immediateFuture(mediaItems.map(container.resolver::resolve).toMutableList())
+            return scope.future { mediaItems.flatMap { if (car.handles(it)) car.expand(it).mediaItems else listOf(container.resolver.resolve(it)) }.toMutableList() }
+        }
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val single = mediaItems.singleOrNull()
+            // One song picked in a car plays with the rest of its playlist.
+            if (single != null && car.handles(single)) return scope.future { car.expand(single) }
+            return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            if (!car.mayBrowse(browser)) Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
+            else Futures.immediateFuture(LibraryResult.ofItem(car.root(), car.rootParams(params)))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> {
+            if (!car.mayBrowse(browser)) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
+            return scope.future {
+                val all = car.children(parentId) ?: return@future LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                val from = page.coerceAtLeast(0).toLong() * pageSize.coerceAtLeast(1)
+                val pageItems = if (from >= all.size) emptyList() else all.subList(from.toInt(), (from + pageSize.coerceAtLeast(1)).coerceAtMost(all.size.toLong()).toInt())
+                LibraryResult.ofItemList(pageItems, params)
+            }
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            if (!car.mayBrowse(browser)) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
+            return scope.future { car.item(mediaId)?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE) }
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> {
+            if (!car.mayBrowse(browser)) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
+            return scope.future {
+                val found = car.search(query)
+                session.notifySearchResultChanged(browser, query, found.size, params)
+                LibraryResult.ofVoid()
+            }
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> {
+            if (!car.mayBrowse(browser)) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
+            return scope.future {
+                val all = car.search(query)
+                val from = (page.coerceAtLeast(0) * pageSize.coerceAtLeast(1)).coerceAtMost(all.size)
+                LibraryResult.ofItemList(all.subList(from, (from + pageSize.coerceAtLeast(1)).coerceAtMost(all.size)), params)
+            }
+        }
 
         override fun onPlaybackResumption(
             mediaSession: MediaSession,

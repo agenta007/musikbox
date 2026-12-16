@@ -38,6 +38,7 @@ import app.musikbox.playback.QueueStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -91,6 +92,18 @@ class AppContainer(context: Context) {
     )
 
     val library = LibraryRepository(database, api, settings, offline, scope, log)
+
+    /** musikbox-server's own API: the pool's smart shuffle and drops, smart playlists, listening stats. */
+    val serverApi = app.musikbox.data.remote.MusikboxServerApi(okHttp) { settings.current.credentials }
+
+    private val _musikboxServer = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Whether the server signed in to is musikbox-server, which has smart playlists and listening stats. */
+    val musikboxServer: kotlinx.coroutines.flow.StateFlow<Boolean> = _musikboxServer
+
+    /** The tracks pool, fetched as soon as musikbox-server says songs landed in it (while the app is open). */
+    val pool = app.musikbox.data.PoolFeed(
+        app.musikbox.data.remote.PoolEvents(okHttp) { settings.current.credentials }, serverApi, musikboxServer, library, settings, scope,
+    )
 
     val resolver = MediaResolver(api, settings, offline)
 
@@ -199,6 +212,23 @@ class AppContainer(context: Context) {
 
     init {
         feedGroup()
+        // Which server this is, asked again after each sign-in (and until it answers, now and then).
+        scope.launch {
+            settings.settings.map { it.credentials }.distinctUntilChanged().collectLatest { creds ->
+                // The widget's buttons play when signed in and open the app when not.
+                app.musikbox.playback.NowPlayingWidget.refresh(appContext, signedIn = creds != null)
+                _musikboxServer.value = false
+                if (creds == null) return@collectLatest
+                while (true) {
+                    val type = runCatching { api.ping(creds).type }
+                    if (type.isSuccess) {
+                        _musikboxServer.value = app.musikbox.data.remote.MusikboxServerApi.isMusikboxServer(type.getOrNull())
+                        break
+                    }
+                    delay(60_000)
+                }
+            }
+        }
         // Paused or stopped: listen for "play 3", and stop listening if nothing plays for a while.
         app.musikbox.voice.PauseListening.watch(
             scope, player.state.map { it.isPlaying }, settings.settings.map { it.voiceCommands },
@@ -271,6 +301,7 @@ class AppContainer(context: Context) {
         withContext(Dispatchers.IO) { database.clearAllTables() }
         discover.clear()
         dailyMixes.clear()
+        pool.drops.clear()
         settings.clearCredentials()
     }
 }

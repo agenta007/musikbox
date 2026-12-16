@@ -6,6 +6,7 @@ import app.musikbox.desktop.JsonFile
 import app.musikbox.sync.PrefRecord
 import app.musikbox.voice.PlaylistNumbers
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -28,6 +30,8 @@ import kotlinx.coroutines.sync.withPermit
 import app.musikbox.data.DownloadRules
 import app.musikbox.data.LIKED_PLAYLIST_ID
 import app.musikbox.data.LIKED_PLAYLIST_NAME
+import app.musikbox.data.PoolInbox
+import app.musikbox.data.TracksPool
 import app.musikbox.data.inDownloadList
 import app.musikbox.sync.CloudSync
 
@@ -52,6 +56,12 @@ class Library(
 ) {
     private val store = JsonFile(AppPaths.libraryFile, LibraryData.serializer())
     private val data = MutableStateFlow(store.load() ?: LibraryData())
+
+    /**
+     * Where the lists below are worked out: not the app's scope, which is the UI thread. Each
+     * library change rebuilds them from every playlist's songs; a sync makes hundreds of changes.
+     */
+    private val derived = CoroutineScope(scope.coroutineContext + Dispatchers.Default)
     private val syncMutex = Mutex()
     private var saveJob: Job? = null
 
@@ -68,26 +78,63 @@ class Library(
 
     /** Every playlist including the liked list (internal; UI uses [playlists] / [liked]). */
     private val allItems: StateFlow<List<PlaylistItem>> =
-        data.map { it.items() }.stateIn(scope, SharingStarted.Eagerly, data.value.items())
+        data.map { it.items() }.stateIn(derived, SharingStarted.Eagerly, data.value.items())
 
-    /** Every server playlist (the liked list is separate: see [liked]). */
+    /** The pool's id, found without building every playlist's item (see [TracksPool.find]). */
+    private fun LibraryData.poolId(): String? =
+        playlists[TracksPool.SERVER_ID]?.id
+            ?: playlists.values.filter { it.id != LIKED_PLAYLIST_ID && TracksPool.matches(it.name) }.minByOrNull { it.name.lowercase() }?.id
+
+    private fun poolOf(all: List<PlaylistItem>): PlaylistItem? =
+        TracksPool.find(all.filter { it.id != LIKED_PLAYLIST_ID }, { it.id }, { it.name })
+
+    private fun List<PlaylistItem>.listed(): List<PlaylistItem> {
+        val pool = poolOf(this)?.id
+        return filter { it.id != LIKED_PLAYLIST_ID && it.id != pool }
+    }
+
+    /** Every server playlist but the liked list and the tracks pool, which have places of their own ([liked], [pool]). */
     val playlists: StateFlow<List<PlaylistItem>> = allItems
-        .map { all -> all.filter { it.id != LIKED_PLAYLIST_ID } }
-        .stateIn(scope, SharingStarted.Eagerly, data.value.items().filter { it.id != LIKED_PLAYLIST_ID })
+        .map { it.listed() }
+        .stateIn(derived, SharingStarted.Eagerly, allItems.value.listed())
+
+    /** The tracks pool's playlist; null when the server has none. */
+    val pool: StateFlow<PlaylistItem?> = allItems
+        .map { poolOf(it) }
+        .stateIn(derived, SharingStarted.Eagerly, poolOf(allItems.value))
+
+    private fun LibraryData.poolSongs(dropped: Set<String>): List<Song> =
+        poolId()?.let { id -> tracksOf(id).let { songs -> if (dropped.isEmpty()) songs else songs.filter { it.id !in dropped } } }.orEmpty()
+
+    /** The pool's songs, in the server's order, without the ones dropped from it ([app.musikbox.data.PoolDrops]). */
+    val poolSongs: StateFlow<List<Song>> = combine(data, settings.state.map { it.poolDropped }.distinctUntilChanged()) { d, dropped -> d.poolSongs(dropped) }
+        .distinctUntilChanged()
+        .stateIn(derived, SharingStarted.Eagerly, data.value.poolSongs(settings.current.poolDropped))
+
+    private fun LibraryData.keptIds(): Set<String> {
+        val pool = poolId()
+        return playlists.values.filter { PoolInbox.keeps(it.id, it.name, pool) }.flatMapTo(HashSet()) { it.trackIds }
+    }
+
+    /** Songs in a playlist of one's own or liked: kept, as far as sorting the pool goes ([PoolInbox]). */
+    val keptIds: StateFlow<Set<String>> = data
+        .map { it.keptIds() }
+        .distinctUntilChanged()
+        .stateIn(derived, SharingStarted.Eagerly, data.value.keptIds())
 
     /** ⭐ starred songs as a playlist; null until the first sync. */
     val liked: StateFlow<PlaylistItem?> = allItems
         .map { all -> all.firstOrNull { it.id == LIKED_PLAYLIST_ID } }
-        .stateIn(scope, SharingStarted.Eagerly, null)
+        .stateIn(derived, SharingStarted.Eagerly, allItems.value.firstOrNull { it.id == LIKED_PLAYLIST_ID })
 
     val recent: StateFlow<List<PlaylistItem>> = allItems
-        .map { all -> all.filter { it.lastPlayedAt != null }.sortedByDescending { it.lastPlayedAt }.take(12) }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+        .map { all -> val pool = poolOf(all)?.id; all.filter { it.lastPlayedAt != null && it.id != pool }.sortedByDescending { it.lastPlayedAt }.take(12) }
+        .stateIn(derived, SharingStarted.Eagerly, emptyList())
 
     /** Saved (bookmarked) playlists. */
     val saved: StateFlow<List<PlaylistItem>> = playlists
         .map { all -> all.filter { it.isFavorite }.sortedByDescending { it.prefs.favoritedAt } }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+        .stateIn(derived, SharingStarted.Eagerly, emptyList())
 
     fun playlist(id: String): Flow<PlaylistItem?> =
         data.map { d -> d.playlists[id]?.let { d.item(it) } }.distinctUntilChanged()
@@ -99,7 +146,7 @@ class Library(
     /** (playlistId → its songs) for computing download progress. */
     val allTracks: StateFlow<Map<String, List<Song>>> = data
         .map { d -> d.playlists.keys.associateWith { d.tracksOf(it) } }
-        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+        .stateIn(derived, SharingStarted.Eagerly, emptyMap())
 
     private fun LibraryData.tracksOf(id: String) = playlists[id]?.trackIds?.mapNotNull { songs[it] }.orEmpty()
 
@@ -150,6 +197,16 @@ class Library(
         _syncState.value = result.fold({ SyncState.Idle }, { SyncState.Failed(it.message ?: "Sync failed") })
         if (result.isSuccess) refreshOfflineDownloads()
         result
+    }
+
+    /**
+     * The pool's songs again, after the server said they changed. Everything, when the pool
+     * isn't known yet (it's new, or the first sync hasn't run).
+     */
+    suspend fun syncPool(): Result<Unit> {
+        val id = pool.value?.id ?: return sync()
+        return syncMutex.withLock { runCatching { syncTracks(id) } }
+            .onSuccess { if (inList(id)) reconcileDownloads() }
     }
 
     private suspend fun syncTracks(playlistId: String) {
@@ -398,6 +455,13 @@ class Library(
     fun clear() {
         data.value = LibraryData()
         scope.launch { store.save(null) }
+    }
+
+    /** These songs, as known here or else asked of the server (a few at a time); ones it no longer has are left out. */
+    suspend fun songsById(ids: List<String>): List<Song> = coroutineScope {
+        val known = data.value.songs
+        val gate = Semaphore(6)
+        ids.map { id -> async { known[id] ?: gate.withPermit { runCatching { api.getSong(id).toSong() }.getOrNull() } } }.awaitAll().filterNotNull()
     }
 
     fun coverUrl(coverArt: String?, size: Int = 600) = api.coverArtUrl(coverArt, size)

@@ -30,9 +30,11 @@ import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -77,7 +79,8 @@ fun Sidebar(modifier: Modifier = Modifier) {
     val liked by c.library.liked.collectAsState()
     val settings by c.settings.state.collectAsState()
     // Saved playlists follow the order picked in the sort menu, like the full list.
-    val saved = savedRaw.sortedLike(settings)
+    val sort = settings.playlistSort to settings.playlistSortReversed
+    val saved = remember(savedRaw, sort) { savedRaw.sortedLike(settings) }
     val rules = DownloadRules(settings.autoDownloadAll, settings.autoDownloadSaved, settings.autoDownloadLiked)
     val onDisk = { p: PlaylistItem -> inDownloadList(p.id, p.offline, p.isFavorite, rules) }
     val player by c.player.state.collectAsState()
@@ -85,11 +88,23 @@ fun Sidebar(modifier: Modifier = Modifier) {
     val pending by c.downloads.pending.collectAsState()
     val peers by c.sync.peers.collectAsState()
     val server by c.server.state.collectAsState()
+    val pool by c.library.pool.collectAsState()
+    val poolNew by c.pool.newCount.collectAsState()
     val syncedPeers = peers.count { it.state == app.musikbox.sync.PeerState.Synced }
     val menu = rememberPlaylistMenu()
+    var makingSmart by remember { mutableStateOf(false) }
+    if (makingSmart) {
+        SmartPlaylistDialog(null, onDismiss = { makingSmart = false }) { saved ->
+            makingSmart = false
+            nav.go(Screen.Playlist(saved.id))
+        }
+    }
     var query by remember { mutableStateOf("") }
     val q = query.trim()
-    val shown = (if (q.isEmpty()) playlists else playlists.filter { it.name.contains(q, ignoreCase = true) }).sortedLike(settings)
+    // Sorted again only when the list, the search or the order changes, not on every download or peer.
+    val shown = remember(playlists, q, sort) {
+        (if (q.isEmpty()) playlists else playlists.filter { it.name.contains(q, ignoreCase = true) }).sortedLike(settings)
+    }
     val listState = rememberLazyListState()
 
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
@@ -105,6 +120,12 @@ fun Sidebar(modifier: Modifier = Modifier) {
         NavItem(Icons.Rounded.Search, "Search", nav.current is Screen.Search) { nav.go(Screen.Search()) }
         NavItem(Icons.Rounded.AutoAwesome, "Discover", nav.current == Screen.Discover) { nav.go(Screen.Discover) }
         NavItem(Icons.Rounded.SettingsInputAntenna, "Radio", nav.current == Screen.Radio) { nav.go(Screen.Radio) }
+        if (pool != null) {
+            NavItem(
+                Icons.Rounded.Inbox, "Tracks pool", nav.current == Screen.Pool || (nav.current as? Screen.Playlist)?.id == pool?.id,
+                badge = poolNew.takeIf { it > 0 }?.let { if (it > 99) "99+" else "$it" },
+            ) { nav.go(Screen.Pool) }
+        }
         NavItem(
             Icons.Rounded.Download, "Downloads", nav.current == Screen.Downloads,
             badge = if (pending.isNotEmpty()) "${pending.size}" else null,
@@ -113,6 +134,9 @@ fun Sidebar(modifier: Modifier = Modifier) {
             Icons.Rounded.Devices, "Devices", nav.current == Screen.Devices,
             badge = syncedPeers.takeIf { it > 0 }?.toString(),
         ) { nav.go(Screen.Devices) }
+        if (server.musikboxServer) {
+            NavItem(Icons.Rounded.BarChart, "Listening stats", nav.current == Screen.Stats) { nav.go(Screen.Stats) }
+        }
         if (server.canManage) {
             NavItem(
                 Icons.Rounded.Dns, "Server", nav.current == Screen.Server,
@@ -152,10 +176,6 @@ fun Sidebar(modifier: Modifier = Modifier) {
                 if (q.isEmpty()) liked?.let { l ->
                     item(key = "liked") { SidebarPlaylist(l, nav, player.sourcePlaylistId == l.id, player.isPlaying, menu, onDisk(l)) }
                 }
-                // A fixed link to scout's tracks pool, whatever the sort.
-                if (q.isEmpty()) app.musikbox.data.TracksPool.find(playlists) { it.name }?.let { pool ->
-                    item(key = "pool") { SidebarPlaylist(pool, nav, player.sourcePlaylistId == pool.id, player.isPlaying, menu, onDisk(pool)) }
-                }
                 if (q.isEmpty() && saved.isNotEmpty()) {
                     item { SectionLabel("Saved") }
                     items(saved, key = { "f" + it.id }) { p -> SidebarPlaylist(p, nav, player.sourcePlaylistId == p.id, player.isPlaying, menu, onDisk(p)) }
@@ -163,6 +183,18 @@ fun Sidebar(modifier: Modifier = Modifier) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { SectionLabel(if (q.isEmpty()) "Playlists" else "${shown.size} matching") }
+                        if (server.musikboxServer && q.isEmpty()) {
+                            androidx.compose.foundation.TooltipArea(tooltip = {
+                                Text(
+                                    "New smart playlist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.inverseSurface).padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }) {
+                                IconButton(onClick = { makingSmart = true }, modifier = Modifier.padding(top = 8.dp).size(28.dp)) {
+                                    Icon(Icons.Rounded.AutoAwesome, "New smart playlist", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                         PlaylistSortMenu(compact = true, modifier = Modifier.padding(top = 8.dp, end = 12.dp))
                     }
                 }

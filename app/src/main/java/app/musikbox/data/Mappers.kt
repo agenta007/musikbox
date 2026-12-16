@@ -37,4 +37,5 @@ fun SongDto.toEntity() = SongEntity(
     suffix = suffix,
     sizeBytes = size,
     starred = starred != null,
+    created = created,
 )

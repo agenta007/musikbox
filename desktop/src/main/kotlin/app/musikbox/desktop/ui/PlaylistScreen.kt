@@ -87,7 +87,16 @@ fun PlaylistScreen(id: String) {
     }
 
     val isLiked = id == LIKED_PLAYLIST_ID
-    val editable = !isLiked && (p.playlist.owner == null || p.playlist.owner == settings.username)
+    // Smart playlists' songs follow their rules: the rules change, not the songs.
+    val isSmart = app.musikbox.data.SmartRules.isSmart(id)
+    val editable = !isLiked && !isSmart && (p.playlist.owner == null || p.playlist.owner == settings.username)
+    var editingRules by remember { mutableStateOf(false) }
+    if (editingRules) {
+        SmartPlaylistDialog(id, onDismiss = { editingRules = false }) { saved ->
+            editingRules = false
+            c.scope.launch { snackbar.showSnackbar("Saved “${saved.name}”") }
+        }
+    }
     val rules = DownloadRules(settings.autoDownloadAll, settings.autoDownloadSaved, settings.autoDownloadLiked)
     val offline = inDownloadList(id, p.offline, p.isFavorite, rules)
     val auto = autoReason(id, p.isFavorite, rules)
@@ -133,7 +142,7 @@ fun PlaylistScreen(id: String) {
                             )
                             Spacer(Modifier.width(28.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("PLAYLIST", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                                Text(if (isSmart) "SMART PLAYLIST" else "PLAYLIST", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
                                 Text(p.name, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 p.playlist.comment?.takeIf { it.isNotBlank() }?.let {
                                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
@@ -191,6 +200,10 @@ fun PlaylistScreen(id: String) {
                                     if (editable) {
                                         add(ContextMenuItem("Rename…") { renaming = true })
                                         add(ContextMenuItem("Delete playlist") { confirmDelete = true })
+                                    }
+                                    if (isSmart) {
+                                        add(ContextMenuItem("Edit rules…") { editingRules = true })
+                                        add(ContextMenuItem("Delete smart playlist") { confirmDelete = true })
                                     }
                                 },
                             )

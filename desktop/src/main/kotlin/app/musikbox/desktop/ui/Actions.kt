@@ -189,7 +189,7 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
     val snackbar = LocalSnackbar.current
     val playlists by c.library.playlists.collectAsState()
     val me = c.settings.current.username
-    val editable = playlists.filter { it.playlist.owner == null || it.playlist.owner == me }
+    val editable = playlists.filter { (it.playlist.owner == null || it.playlist.owner == me) && !app.musikbox.data.SmartRules.isSmart(it.id) }
     var creating by remember { mutableStateOf(false) }
     val ids = songs.map { it.id }
 

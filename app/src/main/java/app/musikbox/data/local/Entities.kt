@@ -63,6 +63,8 @@ data class SongEntity(
     val suffix: String?,
     val sizeBytes: Long?,
     val starred: Boolean,
+    /** When it came into the server's library (ISO 8601), for the tracks pool's newest first. */
+    val created: String? = null,
 )
 
 fun SongEntity.lyricsQuery() = LyricsQuery(id, title, artist, album, durationSec)

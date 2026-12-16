@@ -1,5 +1,8 @@
 package app.musikbox.desktop.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,8 +96,11 @@ fun HomeScreen() {
     val recent by c.library.recent.collectAsState()
     val savedRaw by c.library.saved.collectAsState()
     val liked by c.library.liked.collectAsState()
+    val pool by c.library.pool.collectAsState()
+    val poolNew by c.pool.newCount.collectAsState()
     val player by c.player.state.collectAsState()
     val settings by c.settings.state.collectAsState()
+    val snackbar = LocalSnackbar.current
     // Saved playlists follow the order picked in the sort menu, like the full list.
     val saved = savedRaw.sortedLike(settings)
     val menu = rememberPlaylistMenu()
@@ -137,7 +143,7 @@ fun HomeScreen() {
                 }
             }
 
-            if (all.isEmpty()) {
+            if (all.isEmpty() && pool == null) {
                 full {
                     Column(Modifier.padding(vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
@@ -162,6 +168,24 @@ fun HomeScreen() {
                         onPlay = { play(l) },
                         menu = menu,
                         onStart = { c.player.startPlaylist(l.id) },
+                    )
+                }
+            }
+
+            // The tracks pool has a place of its own, apart from the playlists.
+            pool?.takeIf { q.isEmpty() }?.let { p ->
+                full {
+                    PoolBanner(
+                        pool = p,
+                        newCount = poolNew,
+                        active = player.sourcePlaylistId == p.id,
+                        playing = player.isPlaying,
+                        onOpen = { nav.go(Screen.Pool) },
+                        onPlay = {
+                            if (player.sourcePlaylistId == p.id) c.player.togglePlay()
+                            else playShuffled(c) { m -> snackbar.showSnackbar(m) }
+                        },
+                        menu = menu,
                     )
                 }
             }
@@ -399,6 +423,73 @@ private fun FavoriteTile(
             }
         }
     } }
+}
+
+/** The tracks pool under the liked songs: how many songs came since the last look, and the shuffle. */
+@Composable
+private fun PoolBanner(
+    pool: PlaylistItem,
+    newCount: Int,
+    active: Boolean,
+    playing: Boolean,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+    menu: (PlaylistItem) -> List<ContextMenuItem>,
+) {
+    val c = LocalContainer.current
+    val link by c.pool.link.collectAsState()
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val accent = MaterialTheme.colorScheme.primary
+    ContextMenuArea(items = { menu(pool) }) {
+        Row(
+            Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(accent.copy(alpha = if (hovered) 0.34f else 0.24f), accent.copy(alpha = 0.08f), MaterialTheme.colorScheme.surfaceContainerHigh),
+                    ),
+                )
+                .hoverable(hover).clickable(onClick = onOpen).pointerHoverIcon(PointerIcon.Hand)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(52.dp)) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Inbox, null, tint = accent, modifier = Modifier.size(28.dp))
+                }
+                if (newCount > 0) {
+                    Text(
+                        if (newCount > 99) "99+" else "$newCount",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp)
+                            .clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Tracks pool", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    buildString {
+                        append(songsLabel(pool.playlist.songCount))
+                        if (newCount > 0) append(" · ").append(newCount).append(" new since you last looked")
+                        else if (link == app.musikbox.data.remote.PoolEvents.Link.Live) append(" · new songs show up here as they arrive")
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (newCount > 0) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (pool.playlist.songCount > 0) {
+                Box(
+                    Modifier.size(46.dp).clip(CircleShape).background(accent).clickable(onClick = onPlay).pointerHoverIcon(PointerIcon.Hand),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (active) Equalizer(MaterialTheme.colorScheme.onPrimary, playing)
+                    else Icon(Icons.Rounded.Shuffle, "Shuffle the tracks pool", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+    }
 }
 
 /** The ⭐ liked-songs list, set apart from playlists at the top of home. */

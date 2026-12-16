@@ -31,6 +31,8 @@ import app.musikbox.data.local.PlaylistEntity
 import app.musikbox.data.settings.downloadRules
 import app.musikbox.sync.CloudSync
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 
 sealed interface SyncState {
     data object Idle : SyncState
@@ -64,9 +66,45 @@ class LibraryRepository(
     private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-    /** Every server playlist (the liked list is separate: see [liked]). */
-    val playlists: Flow<List<PlaylistItem>> = playlistDao.observeAll().map { all -> all.filter { it.id != LIKED_PLAYLIST_ID } }
-    val recent: Flow<List<PlaylistItem>> = playlistDao.observeRecent(12)
+    private fun poolOf(all: List<PlaylistItem>): PlaylistItem? =
+        TracksPool.find(all.filter { it.id != LIKED_PLAYLIST_ID }, { it.id }, { it.playlist.name })
+
+    /** The tracks pool's playlist; null when the server has none. */
+    val pool: Flow<PlaylistItem?> = playlistDao.observeAll().map { poolOf(it) }.distinctUntilChanged()
+
+    /** The pool's songs, in the server's order, without the ones dropped from it ([PoolDrops]). */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val poolSongs: Flow<List<SongEntity>> = pool.map { it?.id }.distinctUntilChanged().flatMapLatest { id ->
+        if (id == null) flowOf(emptyList())
+        else combine(trackDao.observeTracks(id), settings.settings.map { it.poolDropped }.distinctUntilChanged()) { list, dropped ->
+            list.map { it.song }.filter { it.id !in dropped }
+        }
+    }
+
+    /** Songs in a playlist of one's own or liked: kept, as far as sorting the pool goes ([PoolInbox]). */
+    val keptIds: Flow<Set<String>> = combine(playlistDao.observeAll(), trackDao.observeTrackRefs()) { all, refs ->
+        val pool = poolOf(all)?.id
+        val keeping = all.filter { PoolInbox.keeps(it.id, it.playlist.name, pool) }.mapTo(HashSet()) { it.id }
+        refs.filter { it.playlistId in keeping }.mapTo(HashSet()) { it.songId }
+    }.distinctUntilChanged()
+
+    /** These songs, as known here or else asked of the server; ones it no longer has are left out. */
+    suspend fun songsById(ids: List<String>): List<SongEntity> = kotlinx.coroutines.coroutineScope {
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        ids.map { id ->
+            async {
+                trackDao.observeSong(id).first() ?: gate.withPermit { runCatching { api.getSong(id).toEntity() }.getOrNull() }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    /** Every server playlist but the liked list and the tracks pool, which have places of their own ([liked], [pool]). */
+    val playlists: Flow<List<PlaylistItem>> = playlistDao.observeAll().map { all ->
+        val pool = poolOf(all)?.id
+        all.filter { it.id != LIKED_PLAYLIST_ID && it.id != pool }
+    }
+    val recent: Flow<List<PlaylistItem>> =
+        combine(playlistDao.observeRecent(13), pool) { recent, pool -> recent.filter { it.id != pool?.id }.take(12) }
     /** Saved (bookmarked) playlists. */
     val saved: Flow<List<PlaylistItem>> = playlistDao.observeFavorites().map { all -> all.filter { it.id != LIKED_PLAYLIST_ID } }
     /** ⭐ starred songs as a playlist; null until the first sync. */
@@ -136,6 +174,21 @@ class LibraryRepository(
         result.onFailure { log.w("Sync failed — ${it.message ?: it.javaClass.simpleName}") }
         if (result.isSuccess) refreshOfflineDownloads()
         result
+    }
+
+    /**
+     * The pool's songs again, after the server said they changed. Everything, when the pool
+     * isn't known yet (it's new, or the first sync hasn't run).
+     */
+    suspend fun syncPool(): Result<Unit> {
+        val id = TracksPool.find(playlistDao.getAll().filter { it.id != LIKED_PLAYLIST_ID }, { it.id }, { it.name })?.id
+            ?: return sync()
+        return syncMutex.withLock { runCatching { syncTracks(id) } }
+            .onSuccess {
+                val p = prefs(id)
+                if (inDownloadList(id, p.offline, p.isFavorite, settings.current.downloadRules)) reconcileDownloads("new songs in the pool")
+            }
+            .onFailure { log.w("Pool sync failed — ${it.message ?: it.javaClass.simpleName}") }
     }
 
     private suspend fun syncTracks(playlistId: String) {

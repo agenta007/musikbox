@@ -23,6 +23,8 @@ data class Song(
     val suffix: String? = null,
     val sizeBytes: Long? = null,
     val starred: Boolean = false,
+    /** When it came into the server's library (ISO 8601), for the tracks pool's newest first. */
+    val created: String? = null,
 )
 
 fun Song.lyricsQuery() = LyricsQuery(id, title, artist, album, durationSec)
@@ -92,6 +94,7 @@ fun SongDto.toSong() = Song(
     id = id, title = title, artist = artist, album = album, albumId = albumId, artistId = artistId,
     coverArt = coverArt, track = track, discNumber = discNumber, year = year, genre = genre,
     durationSec = duration, bitRate = bitRate, suffix = suffix, sizeBytes = size, starred = starred != null,
+    created = created,
 )
 
 fun PlaylistDto.toPlaylist(tracksSyncedChanged: String?, trackIds: List<String>, serverPlays: Long? = null) = Playlist(

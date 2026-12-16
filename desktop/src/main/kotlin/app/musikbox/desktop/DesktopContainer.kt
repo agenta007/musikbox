@@ -12,6 +12,8 @@ import app.musikbox.sync.SyncEngine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import app.musikbox.desktop.data.Library
 import app.musikbox.desktop.data.SettingsRepo
@@ -58,6 +60,11 @@ class DesktopContainer {
     val streamCache = StreamCache(AppPaths.audioCacheDir, { settings.current.cacheSizeMb * 1024L * 1024L }, okHttp, scope)
     val exporter = app.musikbox.desktop.player.SongExporter(api, downloads, streamCache, okHttp)
     val library = Library(api, settings, downloads, scope)
+    /** The tracks pool, fetched as soon as musikbox-server says songs landed in it. */
+    val pool = app.musikbox.desktop.data.PoolFeed(
+        app.musikbox.data.remote.PoolEvents(okHttp) { settings.current.credentials }, server.api,
+        server.state.map { it.musikboxServer }.stateIn(scope, SharingStarted.Eagerly, false), library, settings, scope,
+    )
     val mpv = Mpv()
     val equalizer = EqualizerController(settings.current.equalizer, scope) { eq ->
         withContext(Dispatchers.IO) { settings.update { it.copy(equalizer = eq) } }
@@ -70,6 +77,9 @@ class DesktopContainer {
     var mpris: Mpris? = null
         private set
     val screenLock = ScreenLock()
+    val notifier = app.musikbox.desktop.player.Notifier()
+    /** Whether the window is in front (Main follows its focus); notifications are for when it isn't. */
+    @Volatile var windowFocused = false
 
     val discover = DiscoverModel(DiscoverEngine(api), scope)
     /** Album sizes for Discover and Data for nerds, fetched as albums are shown. */
@@ -147,8 +157,17 @@ class DesktopContainer {
         val playerResult = player.start()
         // Both talk to the D-Bus session bus, which only Linux desktops have.
         if (!AppPaths.isWindows) {
-            mpris = Mpris(player, library, scope, onRaise, onQuit).also { it.start() }
+            mpris = Mpris(player, library, scope, onRaise, onQuit, onShufflePool = { scope.launch { pool.playShuffled(player) } }).also { it.start() }
             screenLock.start()
+            notifier.start()
+            pool.onArrivals = { songs ->
+                System.err.println("[dbg] onArrivals ${songs.size} notify=${settings.current.notifyNewSongs} focused=$windowFocused")
+                if (settings.current.notifyNewSongs && !windowFocused) {
+                    app.musikbox.data.TracksPool.arrivalNotice(songs.map { it.artist to it.title })?.let { (title, body) ->
+                        notifier.show("pool", title, body) { scope.launch { onRaise(); pool.openRequests.emit(Unit) } }
+                    }
+                }
+            }
         }
         downloads.onQueued = { songs -> scope.launch { songs.forEach { lyrics.prefetch(it.lyricsQuery()) } } }
         if (settings.current.syncEnabled) startSync()
@@ -200,6 +219,7 @@ class DesktopContainer {
         player.shutdown()
         mpris?.stop()
         screenLock.stop()
+        notifier.stop()
     }
 
     suspend fun signOut() {
@@ -209,6 +229,7 @@ class DesktopContainer {
         library.clear()
         discover.clear()
         dailyMixes.clear()
+        pool.drops.clear()
         settings.signOut()
     }
 }

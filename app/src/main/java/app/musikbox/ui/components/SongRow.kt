@@ -1,5 +1,7 @@
 package app.musikbox.ui.components
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.rounded.RingVolume
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +67,8 @@ fun SongRow(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
     downloaded: Boolean = false,
+    /** Marked with a dot: it came since the list was last looked at (the tracks pool). */
+    isNew: Boolean = false,
 ) {
     val accent = MaterialTheme.colorScheme.primary
     Row(
@@ -92,14 +96,20 @@ fun SongRow(
         CoverArt(song.coverArt, Modifier.size(46.dp), sizePx = 120, shape = RoundedCornerShape(6.dp), iconSize = 18.dp, seed = song.albumId)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(
-                song.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (isCurrent) accent else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isNew) {
+                    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(accent))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    song.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isCurrent) accent else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (downloaded) {
                     Icon(

@@ -127,6 +127,8 @@ data class SongDto(
     val size: Long? = null,
     val starred: String? = null,
     val isDir: Boolean = false,
+    /** When the song came into the server's library (ISO 8601). */
+    val created: String? = null,
     /** Navidrome/OpenSubsonic: how often this user played it, and when last. */
     val playCount: Long = 0,
     val played: String? = null,

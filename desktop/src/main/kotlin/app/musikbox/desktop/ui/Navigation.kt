@@ -22,6 +22,10 @@ sealed interface Screen {
     data object Settings : Screen
     /** musikbox-server's own controls, for its admins. */
     data object Server : Screen
+    /** The tracks pool, apart from the playlists: newest first, what's new marked. */
+    data object Pool : Screen
+    /** Listening stats, from musikbox-server's play history. */
+    data object Stats : Screen
     data object NowPlaying : Screen
 }
 

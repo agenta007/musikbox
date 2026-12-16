@@ -49,7 +49,8 @@ class PlaylistViewModel(private val container: AppContainer, val playlistId: Str
             downloaded = downloaded,
             downloadedCount = ids.count { it in downloaded },
             pendingCount = ids.count { it in pending },
-            editable = item != null && playlistId != LIKED_PLAYLIST_ID &&
+            // Smart playlists' songs follow their rules: the rules change, not the songs.
+            editable = item != null && playlistId != LIKED_PLAYLIST_ID && !app.musikbox.data.SmartRules.isSmart(playlistId) &&
                 (item.playlist.owner == null || item.playlist.owner == settings.credentials?.username),
             offline = item != null && inDownloadList(playlistId, item.offline, item.isFavorite, settings.downloadRules),
             autoReason = item?.let { autoReason(playlistId, it.isFavorite, settings.downloadRules) },

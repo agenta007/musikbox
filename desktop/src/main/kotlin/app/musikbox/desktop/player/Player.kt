@@ -296,7 +296,7 @@ class Player(
                     if (vol != _state.value.volume) settings.update { it.copy(volume = vol) }
                 }
                 "time-pos" -> {
-                    e.value.asDouble?.let { val ms = (it * 1000).toLong(); setPlayhead(ms); maybeCrossfade(ms) }
+                    e.value.asDouble?.let { val ms = (it * 1000).toLong(); setPlayhead(ms); maybeCrossfade(ms); if (queuedUid == null) lineUpNext() }
                     if (radio == null && kotlin.math.abs(_position.value - lastSavedPosition) > 10_000) scheduleSave()
                     return // hot path: don't republish state
                 }
@@ -313,7 +313,7 @@ class Player(
             }
             is MpvEvent.EndFile -> when {
                 radio != null -> if (e.reason == "eof" || e.reason == "error") onStationLost(e.reason == "eof")
-                e.reason == "eof" -> onTrackEnded()
+                e.reason == "eof" -> if (!movedOnByItself()) onTrackEnded()
                 e.reason == "error" -> onTrackError(e.error)
             }
             MpvEvent.Died -> {
@@ -378,20 +378,10 @@ class Player(
             startMpv().onFailure { error = it.message; publish(); return }
         }
         val song = item.song
-        val br = settings.current.streamBitrate
-        val downloaded = downloads.file(song.id)
-        val cached = if (downloaded == null) cache.file(song.id, br) else null
-        val source = downloaded?.absolutePath
-            ?: cached?.absolutePath
-            ?: api.streamUrl(song.id, br)?.also { cache.fetch(song.id, br, it) }
-        if (source == null) {
-            error = "Not signed in"; publish(); return
-        }
-        origin = when {
-            downloaded != null -> Origin(DeliveryInfo.Origin.Downloaded, 0)
-            cached != null -> Origin(DeliveryInfo.Origin.StreamCache, br)
-            else -> Origin(DeliveryInfo.Origin.Server, br)
-        }
+        val (source, from) = sourceOf(song) ?: run { error = "Not signed in"; publish(); return }
+        origin = from
+        // "replace" empties mpv's playlist, the song lined up after this one too.
+        queuedUid = null
         error = null
         loadedUid = item.uid
         durationMs = song.durationSec * 1000L
@@ -405,6 +395,80 @@ class Player(
         publish()
         scheduleSave()
         onTrackChanged?.invoke()
+    }
+
+    /** Where a song plays from: its download, the stream cache, or the server (and into the cache). */
+    private fun sourceOf(song: Song): Pair<String, Origin>? {
+        val br = settings.current.streamBitrate
+        downloads.file(song.id)?.let { return it.absolutePath to Origin(DeliveryInfo.Origin.Downloaded, 0) }
+        cache.file(song.id, br)?.let { return it.absolutePath to Origin(DeliveryInfo.Origin.StreamCache, br) }
+        val url = api.streamUrl(song.id, br) ?: return null
+        cache.fetch(song.id, br, url)
+        return url to Origin(DeliveryInfo.Origin.Server, br)
+    }
+
+    // ---------------------------------------------------------------- gapless
+
+    /**
+     * The queue item lined up in mpv's own playlist after the playing song. mpv opens it ahead
+     * of time and goes straight on when the song ends, so there's no gap between songs.
+     */
+    private var queuedUid: Long? = null
+
+    /**
+     * What mpv should go on to by itself, with its place in the queue. Nothing with crossfade
+     * (it has two mpvs of its own), on the radio, or when the song is to repeat or be the last.
+     */
+    private fun upcoming(): Pair<Int, QItem>? {
+        if (crossfadeOn || radio != null || loadedUid == null || loadedUid != current()?.uid) return null
+        if (repeat == Repeat.One || _sleep.value == SleepTimer.EndOfTrack) return null
+        val nextPos = when {
+            pos < order.lastIndex -> pos + 1
+            repeat == Repeat.All && order.isNotEmpty() -> 0
+            else -> return null
+        }
+        val next = order.getOrNull(nextPos)?.let { uid -> items.firstOrNull { it.uid == uid } } ?: return null
+        return if (next.uid == loadedUid) null else nextPos to next
+    }
+
+    /**
+     * Keeps mpv's lined-up song in step with the queue. It's lined up in the last
+     * [LINE_UP_MS] of a song (not earlier, so skipping doesn't fetch songs that won't play),
+     * and changed or taken back whenever the queue, repeat or sleep timer changes after that.
+     */
+    private fun lineUpNext() {
+        val want = upcoming()?.second
+        if (want?.uid == queuedUid) return
+        if (queuedUid == null && (want == null || durationMs <= 0 || durationMs - _position.value > LINE_UP_MS)) return
+        if (!mpv.isRunning) { queuedUid = null; return }
+        // Everything but the playing entry goes: a song lined up before, and songs already played.
+        mpv.command("playlist-clear")
+        queuedUid = null
+        val next = want ?: return
+        val (source, _) = sourceOf(next.song) ?: return
+        mpv.command("loadfile", source, "append")
+        queuedUid = next.uid
+    }
+
+    /** mpv went on to the song lined up after the one that ended: the queue follows, nothing is loaded. */
+    private fun movedOnByItself(): Boolean {
+        val lined = queuedUid ?: return false
+        queuedUid = null
+        val (nextPos, next) = upcoming() ?: return false
+        if (next.uid != lined) return false
+        scrobbleLeaving(auto = true)
+        pos = nextPos
+        loadedUid = next.uid
+        origin = sourceOf(next.song)?.second
+        error = null
+        durationMs = next.song.durationSec * 1000L
+        _position.value = 0
+        pendingSeekMs = null
+        resumePositionMs = 0
+        scrobble(next.song.id, submission = false)
+        scheduleSave()
+        onTrackChanged?.invoke()
+        return true
     }
 
     private fun scrobbleLeaving(auto: Boolean) {
@@ -703,12 +767,13 @@ class Player(
         }
     }
 
-    fun sleepAtEndOfTrack() { sleepJob?.cancel(); _sleep.value = SleepTimer.EndOfTrack }
-    fun cancelSleepTimer() { sleepJob?.cancel(); _sleep.value = null }
+    fun sleepAtEndOfTrack() { sleepJob?.cancel(); _sleep.value = SleepTimer.EndOfTrack; lineUpNext() }
+    fun cancelSleepTimer() { sleepJob?.cancel(); _sleep.value = null; lineUpNext() }
 
     // ---------------------------------------------------------------- state + persistence
 
     private fun publish() {
+        lineUpNext()
         val byUid = items.associateBy { it.uid }
         _state.value = PlayerState(
             current = current(),
@@ -778,5 +843,7 @@ class Player(
     private companion object {
         /** How long before a fade the next song starts downloading into the stream cache. */
         const val PREFETCH_MS = 20_000L
+        /** How long before a song ends the next one is lined up in mpv (see lineUpNext). */
+        const val LINE_UP_MS = 30_000L
     }
 }

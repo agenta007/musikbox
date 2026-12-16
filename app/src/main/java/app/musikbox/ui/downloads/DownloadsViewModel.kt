@@ -14,14 +14,8 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     private val library = container.library
     private val offline = container.offline
 
-    val summary: StateFlow<DownloadsSummary> = combine(
-        library.downloadList,
-        library.trackRefs,
-        offline.songs,
-        container.settings.settings,
-    ) { list, refs, songs, settings ->
-        summarizeDownloads(list, refs, songs, settings.autoDownloadAll)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsSummary())
+    val summary: StateFlow<DownloadsSummary> =
+        downloadsSummary(container).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsSummary())
 
     /** Playlists that can still be added to the download list. */
     val addable: StateFlow<List<PlaylistItem>> = combine(library.playlists, library.downloadList) { all, list ->

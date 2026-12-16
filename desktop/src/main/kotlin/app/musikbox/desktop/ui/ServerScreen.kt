@@ -449,10 +449,9 @@ private fun DownloadsTab() {
 private fun PoolTab() {
     val c = LocalContainer.current
     val nav = LocalNav.current
+    val snackbar = LocalSnackbar.current
     val preview = remote { c.server.api.shufflePreview() }
-    val playlists by c.library.playlists.collectAsState()
-    val pool = TracksPool.find(playlists) { it.name }
-    val act = rememberAct()
+    val pool by c.library.pool.collectAsState()
     val p = preview.value
     Scrolling {
         preview.error?.let { e -> item { Problem(e, preview::reload) } }
@@ -465,20 +464,12 @@ private fun PoolTab() {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 14.dp)) {
                 Button(
-                    onClick = {
-                        act(null, {}) {
-                            val shuffled = c.server.api.poolShuffle()
-                            val id = shuffled.playlist ?: pool?.id ?: error("The server has no pool playlist")
-                            val songs = c.library.tracksNow(id).ifEmpty { c.api.getPlaylist(id).entry.map { it.toSong() } }
-                            val byId = songs.associateBy { it.id }
-                            c.player.playSongs(shuffled.songs.mapNotNull { byId[it] }, 0, id, shuffle = false)
-                        }
-                    },
-                    enabled = p.total > 0, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    onClick = { pool?.let { playShuffled(c) { m -> snackbar.showSnackbar(m) } } },
+                    enabled = p.total > 0 && pool != null, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
                     Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Play the smart shuffle")
                 }
-                pool?.let { OutlinedButton(onClick = { nav.go(Screen.Playlist(it.id)) }) { Text("Open the pool") } }
+                if (pool != null) OutlinedButton(onClick = { nav.go(Screen.Pool) }) { Text("Open the pool") }
                 IconButton(onClick = preview::reload) { Icon(Icons.Rounded.Refresh, "Shuffle again") }
             }
         }

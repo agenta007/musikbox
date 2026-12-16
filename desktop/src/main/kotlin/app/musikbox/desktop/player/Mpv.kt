@@ -117,6 +117,8 @@ class Mpv(private val tag: String = "") {
             "--no-terminal", "--input-ipc-server=${if (AppPaths.isWindows) pipe else socket.absolutePath}",
             "--volume=$volume", "--volume-max=100",
             "--cache=yes", "--demuxer-max-bytes=64MiB", "--demuxer-readahead-secs=60",
+            // The song lined up after the playing one opens ahead of time: no gap between them.
+            "--prefetch-playlist=yes", "--gapless-audio=weak",
             "--audio-client-name=musikbox", "--title=musikbox",
         )
         audioFilter?.let { args += "--af=$it" }

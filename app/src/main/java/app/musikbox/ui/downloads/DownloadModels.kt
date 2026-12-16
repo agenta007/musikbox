@@ -1,5 +1,8 @@
 package app.musikbox.ui.downloads
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.musikbox.data.local.PlaylistItem
 import app.musikbox.data.local.TrackRef
 import app.musikbox.playback.SongDlState
@@ -32,6 +35,19 @@ data class DownloadsSummary(
 }
 
 /** Folds the download list, track membership and per-song download state into progress numbers. */
+/**
+ * The download list's progress, for Home and Downloads. Worked out away from the main thread:
+ * while songs download it's redone every second, over every playlist's songs.
+ */
+fun downloadsSummary(container: app.musikbox.AppContainer): kotlinx.coroutines.flow.Flow<DownloadsSummary> =
+    kotlinx.coroutines.flow.combine(
+        container.library.downloadList,
+        container.library.trackRefs,
+        container.offline.songs,
+        container.settings.settings.map { it.autoDownloadAll }.distinctUntilChanged(),
+    ) { list, refs, songs, autoAll -> summarizeDownloads(list, refs, songs, autoAll) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+
 fun summarizeDownloads(
     list: List<PlaylistItem>,
     refs: List<TrackRef>,

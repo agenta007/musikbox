@@ -85,6 +85,11 @@ Terminal=false
 Categories=AudioVideo;Audio;Player;
 Keywords=music;navidrome;subsonic;playlist;
 StartupWMClass=musikbox
+Actions=shuffle-pool;
+
+[Desktop Action shuffle-pool]
+Name=Shuffle the tracks pool
+Exec=$launcher --shuffle-pool
 EOD
 
 command -v update-desktop-database >/dev/null && update-desktop-database "$PREFIX/share/applications" || true

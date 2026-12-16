@@ -1,12 +1,16 @@
 package app.musikbox.data.remote
 
+import app.musikbox.data.ListeningStats
+import app.musikbox.data.SmartRules
 import app.musikbox.data.settings.Credentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -115,14 +119,51 @@ class MusikboxServerApi(
     suspend fun shufflePreview(): ShufflePreview = get("shuffle/preview")
 
     /** The pool's smart shuffle for this account: song ids in play order. */
-    suspend fun poolShuffle(seed: Long? = null, genre: String? = null): PoolShuffle {
-        val creds = credentials() ?: throw ServerApiException(401, "Not signed in")
-        val body = buildJsonObject {
-            put("u", creds.username); put("t", creds.token); put("s", creds.salt)
+    suspend fun poolShuffle(seed: Long? = null, genre: String? = null): PoolShuffle =
+        post("pool/shuffle", signed {
             seed?.let { put("seed", it) }
             genre?.let { put("genre", it) }
+        })
+
+    /** Takes songs out of this account's tracks pool (they stay on the server), or ([dropped] false) brings them back. */
+    suspend fun dropFromPool(songIds: List<String>, dropped: Boolean = true): Int =
+        post<Changed>("pool/drop", signed {
+            put("songs", JsonArray(songIds.map { JsonPrimitive(it) }))
+            put("dropped", dropped)
+        }).changed
+
+    /** The songs this account dropped from the pool, the latest first. */
+    suspend fun droppedFromPool(): List<DroppedSong> = post<DroppedSongs>("pool/dropped", signed {}).songs
+
+    /** This account's smart playlists with their rules (their songs come as playlists). */
+    suspend fun smartPlaylists(): List<SmartPlaylist> = post<SmartPlaylists>("smart", signed {}).playlists
+
+    /** A new smart playlist ([id] null), or new name and rules for one. */
+    suspend fun saveSmartPlaylist(id: String?, name: String, rules: SmartRules): SmartPlaylist =
+        post("smart/save", signed {
+            id?.let { put("id", it) }
+            put("name", name)
+            put("rules", json.encodeToJsonElement(SmartRules.serializer(), rules))
+        })
+
+    suspend fun deleteSmartPlaylist(id: String) {
+        post<JsonObject>("smart/delete", signed { put("id", id) })
+    }
+
+    /** What [rules] would pick: how many songs and the first few. */
+    suspend fun previewSmartPlaylist(rules: SmartRules): SmartPreview =
+        post("smart/preview", signed { put("rules", json.encodeToJsonElement(SmartRules.serializer(), rules)) })
+
+    /** This account's listening over [period]: week, month, year or all. */
+    suspend fun stats(period: String): ListeningStats = post("stats", signed { put("period", period) })
+
+    /** A body that signs in as the app's login does (for calls any account may make, not only admins). */
+    private fun signed(more: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject {
+        val creds = credentials() ?: throw ServerApiException(401, "Not signed in")
+        return buildJsonObject {
+            put("u", creds.username); put("t", creds.token); put("s", creds.salt)
+            more()
         }
-        return post("pool/shuffle", body)
     }
 
     companion object {
@@ -216,6 +257,35 @@ data class PreviewSong(
     val plays: Int = 0,
     val starred: Boolean = false,
 )
+
+@Serializable
+data class Changed(val changed: Int = 0)
+
+@Serializable
+data class DroppedSong(val id: String, val at: Long = 0)
+
+@Serializable
+data class DroppedSongs(val songs: List<DroppedSong> = emptyList())
+
+@Serializable
+data class SmartPlaylist(
+    val id: String,
+    val name: String = "",
+    val rules: SmartRules = SmartRules(),
+    /** The rules in words: "Jazz · added in the last 30 days · newest first, up to 100". */
+    val description: String = "",
+    val created: Long = 0,
+    val changed: Long = 0,
+)
+
+@Serializable
+data class SmartPlaylists(val playlists: List<SmartPlaylist> = emptyList())
+
+@Serializable
+data class SmartPreview(val count: Int = 0, val description: String = "", val songs: List<SmartPreviewSong> = emptyList())
+
+@Serializable
+data class SmartPreviewSong(val id: String = "", val title: String = "", val artist: String = "", val coverArt: String? = null)
 
 @Serializable
 data class PoolShuffle(val playlist: String? = null, val songs: List<String> = emptyList(), val seed: Long = 0)

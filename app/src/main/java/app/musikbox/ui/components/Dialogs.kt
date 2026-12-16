@@ -108,7 +108,8 @@ fun AddToPlaylistSheet(songs: List<SongEntity>, onDismiss: () -> Unit) {
     val settings by container.settings.settings.collectAsStateWithLifecycle()
     val me = settings.credentials?.username
     // The liked list isn't a server playlist (star songs instead); `playlists` already omits it.
-    val editable = playlists.filter { it.playlist.owner == null || it.playlist.owner == me }
+    // Smart playlists pick their own songs.
+    val editable = playlists.filter { (it.playlist.owner == null || it.playlist.owner == me) && !app.musikbox.data.SmartRules.isSmart(it.id) }
     var creating by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val ids = songs.map { it.id }

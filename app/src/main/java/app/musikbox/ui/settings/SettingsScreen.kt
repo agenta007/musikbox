@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.SdStorage
@@ -186,6 +187,14 @@ fun SettingsScreen(onBack: () -> Unit, onSignedOut: () -> Unit, onOpenDownloads:
                         snackbar.showSnackbar(if (r.isSuccess) "Playlists up to date" else "Sync failed")
                     }
                 }
+            }
+            item {
+                Toggle(
+                    Icons.Rounded.NotificationsActive,
+                    "New songs in the tracks pool",
+                    "A notification when songs land in it, checked every few hours while musikbox isn't open",
+                    settings.notifyNewSongs,
+                ) { on -> scope.launch { container.settings.setNotifyNewSongs(on) } }
             }
 
             item { Section("Playback") }

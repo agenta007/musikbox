@@ -65,13 +65,14 @@ class Downloads(
     var onQueued: ((List<Song>) -> Unit)? = null
 
     fun ensure(songs: List<Song>) {
-        val skip = _downloaded.value + _pending.value
-        val fresh = songs.filter { it.id !in skip }
-        fresh.forEach { song ->
-            _pending.update { it + song.id }
-            queue.trySend(song)
-        }
-        if (fresh.isNotEmpty()) onQueued?.invoke(fresh)
+        val downloaded = _downloaded.value
+        val pending = _pending.value
+        val fresh = songs.distinctBy { it.id }.filter { it.id !in downloaded && it.id !in pending }
+        if (fresh.isEmpty()) return
+        // One change for the lot: a set copied per song made queueing a big library take seconds.
+        _pending.update { it + fresh.map { s -> s.id } }
+        fresh.forEach { queue.trySend(it) }
+        onQueued?.invoke(fresh)
     }
 
     private fun download(song: Song) {

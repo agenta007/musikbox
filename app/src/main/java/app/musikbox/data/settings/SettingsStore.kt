@@ -62,6 +62,16 @@ data class AppSettings(
     val numberByPlays: Boolean = false,
     val cacheSizeMb: Int = 2048,
     val lastSyncAt: Long = 0L,
+    /** When the newest song in the tracks pool came, as of the last look at it (epoch ms); 0 = never looked. */
+    val poolSeenAt: Long = 0L,
+    /** The pool as the server last described it (its pool events), once its songs were fetched. */
+    val poolMark: String? = null,
+    /** Songs dropped from the tracks pool (musikbox-server keeps the list too; see [app.musikbox.data.PoolDrops]). */
+    val poolDropped: Set<String> = emptySet(),
+    /** Songs that came into the pool after this (epoch ms) are to sort, until kept or dropped; 0 until the pool is first known. */
+    val poolSortSince: Long = 0L,
+    /** A notification when songs land in the tracks pool (checked with the background sync). */
+    val notifyNewSongs: Boolean = true,
     // ---- Device sync ----
     val deviceId: String? = null,
     val deviceName: String? = null,
@@ -107,6 +117,11 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val numberByPlays = booleanPreferencesKey("number_by_plays")
         val cacheSize = intPreferencesKey("cache_size_mb")
         val lastSync = longPreferencesKey("last_sync")
+        val poolSeenAt = longPreferencesKey("pool_seen_at")
+        val poolMark = stringPreferencesKey("pool_mark")
+        val poolDropped = stringSetPreferencesKey("pool_dropped")
+        val poolSortSince = longPreferencesKey("pool_sort_since")
+        val notifyNewSongs = booleanPreferencesKey("notify_new_songs")
         val deviceId = stringPreferencesKey("device_id")
         val deviceName = stringPreferencesKey("device_name")
         val syncKey = stringPreferencesKey("sync_key")
@@ -162,6 +177,11 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             numberByPlays = this[Keys.numberByPlays] ?: false,
             cacheSizeMb = this[Keys.cacheSize] ?: 2048,
             lastSyncAt = this[Keys.lastSync] ?: 0L,
+            poolSeenAt = this[Keys.poolSeenAt] ?: 0L,
+            poolMark = this[Keys.poolMark],
+            poolDropped = this[Keys.poolDropped].orEmpty(),
+            poolSortSince = this[Keys.poolSortSince] ?: 0L,
+            notifyNewSongs = this[Keys.notifyNewSongs] ?: true,
             deviceId = this[Keys.deviceId],
             deviceName = this[Keys.deviceName],
             syncKey = this[Keys.syncKey],
@@ -184,6 +204,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         it.remove(Keys.server); it.remove(Keys.user); it.remove(Keys.salt); it.remove(Keys.token)
         it.remove(Keys.lastSync)
         it.remove(Keys.syncKey)
+        it.remove(Keys.poolSeenAt); it.remove(Keys.poolMark); it.remove(Keys.poolDropped); it.remove(Keys.poolSortSince)
     }
 
     suspend fun setDeviceId(v: String) = context.settingsDataStore.edit { it[Keys.deviceId] = v }
@@ -239,6 +260,11 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     }
     suspend fun setCacheSizeMb(v: Int) = context.settingsDataStore.edit { it[Keys.cacheSize] = v }
     suspend fun setLastSync(v: Long) = context.settingsDataStore.edit { it[Keys.lastSync] = v }
+    suspend fun setPoolSeenAt(v: Long) = context.settingsDataStore.edit { it[Keys.poolSeenAt] = v }
+    suspend fun setPoolMark(v: String) = context.settingsDataStore.edit { it[Keys.poolMark] = v }
+    suspend fun setPoolDropped(v: Set<String>) = context.settingsDataStore.edit { it[Keys.poolDropped] = v }
+    suspend fun setPoolSortSince(v: Long) = context.settingsDataStore.edit { it[Keys.poolSortSince] = v }
+    suspend fun setNotifyNewSongs(v: Boolean) = context.settingsDataStore.edit { it[Keys.notifyNewSongs] = v }
 }
 
 val AppSettings.downloadRules get() = app.musikbox.data.DownloadRules(all = autoDownloadAll, saved = autoDownloadSaved, liked = autoDownloadLiked)

@@ -20,6 +20,10 @@ import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.Variant
 
 private const val PATH = "/org/mpris/MediaPlayer2"
+private const val BUS_NAME = "org.mpris.MediaPlayer2.musikbox"
+
+/** Opened through MPRIS (`OpenUri`), or by `musikbox --shuffle-pool`: the tracks pool, shuffled. */
+const val POOL_SHUFFLE_URI = "musikbox:pool/shuffle"
 private const val IFACE_ROOT = "org.mpris.MediaPlayer2"
 private const val IFACE_PLAYER = "org.mpris.MediaPlayer2.Player"
 
@@ -53,13 +57,26 @@ class Mpris(
     private val scope: CoroutineScope,
     private val onRaise: () -> Unit,
     private val onQuit: () -> Unit,
+    private val onShufflePool: () -> Unit = {},
 ) : MediaPlayer2, MediaPlayer2Player, Properties {
+
+    companion object {
+        /**
+         * Asks a musikbox already running to open [uri] (see [POOL_SHUFFLE_URI]); false when
+         * none answers (none running, or no session bus).
+         */
+        fun tellRunning(uri: String): Boolean = runCatching {
+            DBusConnectionBuilder.forSessionBus().build().use { c ->
+                c.getRemoteObject(BUS_NAME, PATH, MediaPlayer2Player::class.java).OpenUri(uri)
+            }
+        }.isSuccess
+    }
 
     private var conn: DBusConnection? = null
 
     fun start(): Result<Unit> = runCatching {
         val c = DBusConnectionBuilder.forSessionBus().build()
-        c.requestBusName("org.mpris.MediaPlayer2.musikbox")
+        c.requestBusName(BUS_NAME)
         c.exportObject(PATH, this)
         conn = c
         scope.launch {
@@ -77,7 +94,7 @@ class Mpris(
     )
 
     fun stop() {
-        runCatching { conn?.releaseBusName("org.mpris.MediaPlayer2.musikbox") }
+        runCatching { conn?.releaseBusName(BUS_NAME) }
         runCatching { conn?.close() }
         conn = null
     }
@@ -112,7 +129,9 @@ class Mpris(
     override fun SetPosition(trackId: DBusPath, position: Long) = onUi {
         if (trackId.path == trackPath(player.state.value.current?.uid)) player.seekTo(position / 1000)
     }
-    override fun OpenUri(uri: String) = Unit
+    override fun OpenUri(uri: String) {
+        if (uri.trim().equals(POOL_SHUFFLE_URI, ignoreCase = true)) onUi(onShufflePool)
+    }
 
     override fun getObjectPath(): String = PATH
 
@@ -126,7 +145,7 @@ class Mpris(
         "HasTrackList" to Variant(false),
         "Identity" to Variant("musikbox"),
         "DesktopEntry" to Variant("musikbox"),
-        "SupportedUriSchemes" to Variant(emptyList<String>(), "as"),
+        "SupportedUriSchemes" to Variant(listOf("musikbox"), "as"),
         "SupportedMimeTypes" to Variant(emptyList<String>(), "as"),
     )
 

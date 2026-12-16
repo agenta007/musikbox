@@ -1,5 +1,8 @@
 package app.musikbox.ui.home
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Inbox
 import app.musikbox.ui.tracksTextFocus
 import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.compose.BackHandler
@@ -63,6 +66,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -117,8 +124,12 @@ fun HomeScreen(
     onOpenDownloads: () -> Unit,
     onOpenDiscover: () -> Unit,
     onOpenRadio: () -> Unit,
+    onOpenPool: () -> Unit,
+    onOpenStats: () -> Unit = {},
+    onNewSmart: () -> Unit = {},
 ) {
     val container = LocalAppContainer.current
+    val onMusikboxServer by container.musikboxServer.collectAsStateWithLifecycle()
     val vm: HomeViewModel = viewModel { HomeViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
@@ -220,10 +231,36 @@ fun HomeScreen(
                 }
             }
 
-            // A fixed link to scout's tracks pool, whatever the sort.
+            // The tracks pool has a place of its own, apart from the playlists.
             state.pool?.let { pool ->
                 item(key = "pool") {
-                    PlaylistRow(pool, { onOpenPlaylist(pool.id) }, isActive(pool), player.isPlaying, onMore = { showActions(pool) }, onDoubleClick = { container.player.startPlaylist(pool.id) })
+                    TracksPoolCard(
+                        pool = pool,
+                        newCount = state.poolNew,
+                        isActive = isActive(pool),
+                        isPlaying = player.isPlaying,
+                        onOpen = onOpenPool,
+                        onMore = { showActions(pool) },
+                    )
+                }
+            }
+
+            // musikbox-server keeps a play history and works out smart playlists.
+            if (onMusikboxServer) {
+                item(key = "server-extras") {
+                    Row(
+                        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AssistChip(
+                            onClick = onOpenStats, label = { Text("Listening stats") },
+                            leadingIcon = { Icon(Icons.Rounded.BarChart, null, Modifier.size(18.dp)) },
+                        )
+                        AssistChip(
+                            onClick = onNewSmart, label = { Text("New smart playlist") },
+                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)) },
+                        )
+                    }
                 }
             }
 
@@ -633,6 +670,73 @@ private fun DiscoverCard(onOpen: () -> Unit) {
             )
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+    }
+}
+
+/** The tracks pool, under the liked songs: how many songs came since the last look, and the smart shuffle. */
+@Composable
+private fun TracksPoolCard(
+    pool: PlaylistItem,
+    newCount: Int,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    onOpen: () -> Unit,
+    onMore: () -> Unit,
+) {
+    val container = LocalAppContainer.current
+    val snackbar = app.musikbox.ui.LocalSnackbar.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val link by container.pool.link.collectAsStateWithLifecycle()
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        Modifier
+            .padding(start = 20.dp, end = 20.dp, top = 10.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.10f), MaterialTheme.colorScheme.surfaceContainerHigh)))
+            .combinedClickable(onClick = onOpen, onLongClick = onMore)
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(54.dp)) {
+            Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Inbox, null, tint = accent, modifier = Modifier.size(30.dp)) }
+            if (newCount > 0) {
+                Text(
+                    if (newCount > 99) "99+" else "$newCount",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp)
+                        .clip(RoundedCornerShape(50)).background(accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text("Tracks pool", style = MaterialTheme.typography.titleMedium)
+            Text(
+                buildString {
+                    append(songsLabel(pool.playlist.songCount))
+                    if (newCount > 0) append(" · ").append(newCount).append(" new")
+                    else if (link == app.musikbox.data.remote.PoolEvents.Link.Live) append(" · new songs show up here")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (newCount > 0) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (pool.playlist.songCount > 0) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(accent).clickable {
+                    if (isActive) container.player.togglePlayPause()
+                    else app.musikbox.ui.pool.playPoolShuffled(container, scope, snackbar)
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isActive) Equalizer(MaterialTheme.colorScheme.onPrimary, isPlaying, size = 16.dp)
+                else Icon(Icons.Rounded.Shuffle, "Shuffle the tracks pool", tint = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
     }
 }
 

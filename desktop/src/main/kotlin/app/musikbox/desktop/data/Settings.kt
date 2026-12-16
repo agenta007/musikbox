@@ -59,6 +59,16 @@ data class DesktopSettings(
     val shortcuts: Map<String, List<app.musikbox.shortcuts.KeyCombo>>? = null,
     val cacheSizeMb: Int = 2048,
     val lastSyncAt: Long = 0L,
+    /** When the newest song in the tracks pool came, as of the last look at it (epoch ms); 0 = never looked. */
+    val poolSeenAt: Long = 0L,
+    /** The pool as the server last described it (its pool events), once its songs were fetched. */
+    val poolMark: String? = null,
+    /** A desktop notification when songs land in the tracks pool while the window isn't in front. */
+    val notifyNewSongs: Boolean = true,
+    /** Songs dropped from the tracks pool (musikbox-server keeps the list too; see [app.musikbox.data.PoolDrops]). */
+    val poolDropped: Set<String> = emptySet(),
+    /** Songs that came into the pool after this (epoch ms) are to sort, until kept or dropped; 0 until the pool is first known. */
+    val poolSortSince: Long = 0L,
     val volume: Int = 80,
     val windowWidth: Int = 1320,
     val windowHeight: Int = 860,
@@ -110,5 +120,7 @@ class SettingsRepo {
         it.copy(serverUrl = c.serverUrl, username = c.username, salt = c.salt, token = c.token)
     }
 
-    fun signOut() = update { it.copy(serverUrl = null, username = null, salt = null, token = null, lastSyncAt = 0, syncKey = null) }
+    fun signOut() = update {
+        it.copy(serverUrl = null, username = null, salt = null, token = null, lastSyncAt = 0, syncKey = null, poolSeenAt = 0, poolMark = null, poolDropped = emptySet(), poolSortSince = 0)
+    }
 }

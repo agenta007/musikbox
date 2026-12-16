@@ -13,6 +13,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 
 class MusikboxApp : Application(), ImageLoaderFactory {
 
@@ -48,11 +49,18 @@ class MusikboxApp : Application(), ImageLoaderFactory {
     }
 }
 
-/** Keeps the playlist mirror fresh in the background. */
+/** Keeps the playlist mirror fresh in the background, and says when songs landed in the tracks pool. */
 class SyncWorker(context: android.content.Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as MusikboxApp).container
         if (container.settings.current.credentials == null) return Result.success()
-        return if (container.library.sync().isSuccess) Result.success() else Result.retry()
+        val before = container.library.poolSongs.first().map { it.id }.toSet()
+        if (container.library.sync().isFailure) return Result.retry()
+        val settings = container.settings.current
+        if (settings.notifyNewSongs) {
+            val arrived = app.musikbox.data.PoolNotifications.arrivals(before, container.library.poolSongs.first(), settings.poolSeenAt)
+            app.musikbox.data.PoolNotifications.show(applicationContext, arrived)
+        }
+        return Result.success()
     }
 }

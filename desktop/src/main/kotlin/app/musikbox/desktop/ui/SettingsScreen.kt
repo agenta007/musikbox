@@ -114,6 +114,15 @@ fun SettingsScreen() {
                     }) { Text("Sync") }
                 }
             }
+            item {
+                SettingRow(
+                    "New songs in the tracks pool",
+                    if (settings.notifyNewSongs) "A notification when songs arrive while musikbox isn't in front"
+                    else "Off: they're marked new in the pool, without a notification",
+                ) {
+                    Switch(settings.notifyNewSongs, { on -> c.settings.update { it.copy(notifyNewSongs = on) } })
+                }
+            }
 
             item { Section("Playback") }
             item {

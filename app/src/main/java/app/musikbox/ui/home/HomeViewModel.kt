@@ -11,7 +11,6 @@ import app.musikbox.data.sortedForPlaylists
 import app.musikbox.data.local.PlaylistItem
 import app.musikbox.data.settings.downloadRules
 import app.musikbox.ui.downloads.DownloadsSummary
-import app.musikbox.ui.downloads.summarizeDownloads
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,8 +25,10 @@ data class HomeUiState(
     val recent: List<PlaylistItem> = emptyList(),
     /** ⭐ starred songs as a list; null before the first sync. */
     val liked: PlaylistItem? = null,
-    /** scout's tracks pool playlist, linked under the liked songs; null when the server has none. */
+    /** The tracks pool, in a card of its own under the liked songs; null when the server has none. */
     val pool: PlaylistItem? = null,
+    /** Pool songs that came since it was last looked at. */
+    val poolNew: Int = 0,
     /** Bookmarked playlists. */
     val saved: List<PlaylistItem> = emptyList(),
     val playlists: List<PlaylistItem> = emptyList(),
@@ -41,18 +42,20 @@ data class HomeUiState(
     val searching get() = query.isNotBlank()
 }
 
+private data class Top(val recent: List<PlaylistItem>, val liked: PlaylistItem?, val pool: PlaylistItem?, val poolNew: Int)
+
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val library = container.library
     private val filter = MutableStateFlow(PlaylistFilter.All)
     private val query = MutableStateFlow("")
 
     val state: StateFlow<HomeUiState> = combine(
-        combine(library.recent, library.liked) { r, l -> r to l },
+        combine(library.recent, library.liked, library.pool, container.pool.newCount) { r, l, p, n -> Top(r, l, p, n) },
         library.saved,
         library.playlists,
         combine(filter, query) { f, q -> f to q },
         combine(library.syncState, container.settings.settings) { sy, st -> sy to st },
-    ) { (recent, liked), saved, all, (f, q), (sync, settings) ->
+    ) { (recent, liked, pool, poolNew), saved, all, (f, q), (sync, settings) ->
         val rules = settings.downloadRules
         val me = container.settings.current.credentials?.username
         val needle = q.trim()
@@ -70,17 +73,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val sorted = filtered.sortedForPlaylists(s, reversed) { it.sortFields() }
         // Saved playlists follow the same order as the full list.
         val savedSorted = saved.sortedForPlaylists(s, reversed) { it.sortFields() }
-        HomeUiState(true, recent, liked, app.musikbox.data.TracksPool.find(all) { it.name }, savedSorted, sorted, all.size, f, s, reversed, q, sync)
+        HomeUiState(
+            true, recent, liked, pool, poolNew, savedSorted, sorted, all.size + (if (pool != null) 1 else 0), f, s, reversed, q, sync,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
-    val downloads: StateFlow<DownloadsSummary> = combine(
-        library.downloadList,
-        library.trackRefs,
-        container.offline.songs,
-        container.settings.settings,
-    ) { list, refs, songs, settings ->
-        summarizeDownloads(list, refs, songs, settings.autoDownloadAll)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsSummary())
+    val downloads: StateFlow<DownloadsSummary> =
+        app.musikbox.ui.downloads.downloadsSummary(container).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsSummary())
 
     init {
         library.syncIfStale()

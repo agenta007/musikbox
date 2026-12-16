@@ -64,8 +64,9 @@ fun DownloadsScreen() {
     val listState = rememberLazyListState()
 
     val liked by c.library.liked.collectAsState()
+    val pool by c.library.pool.collectAsState()
     // Reading settings keeps this in step with rule switches.
-    val offlineLists = settings.let { (listOfNotNull(liked) + playlists).filter { c.library.inList(it.id) } }
+    val offlineLists = settings.let { (listOfNotNull(liked, pool) + playlists).filter { c.library.inList(it.id) } }
     val entries = offlineLists.map { p ->
         val t = tracks[p.id].orEmpty()
         val done = t.filter { it.id in downloaded }

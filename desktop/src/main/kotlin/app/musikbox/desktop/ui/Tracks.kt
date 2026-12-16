@@ -79,6 +79,8 @@ fun TrackRow(
     onPlay: () -> Unit,
     menuItems: () -> List<ContextMenuItem>,
     modifier: Modifier = Modifier,
+    /** Marked with a dot: it came since the list was last looked at (the tracks pool). */
+    isNew: Boolean = false,
 ) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -110,11 +112,17 @@ fun TrackRow(
                 CoverArt(song.coverArt, Modifier.size(40.dp), sizePx = 120, seed = song.albumId, iconSize = 16.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        song.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                        color = if (isCurrent) accent else MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isNew) {
+                            Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(accent))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            song.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isCurrent) accent else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (downloaded) Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = accent, modifier = Modifier.size(13.dp).padding(end = 3.dp))
                         Text(song.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

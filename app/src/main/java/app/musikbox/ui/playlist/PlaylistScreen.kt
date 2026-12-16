@@ -88,7 +88,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Star
 
 @Composable
-fun PlaylistScreen(playlistId: String, onBack: () -> Unit) {
+fun PlaylistScreen(playlistId: String, onBack: () -> Unit, onEditRules: (String) -> Unit = {}) {
     val container = LocalAppContainer.current
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
@@ -230,9 +230,11 @@ fun PlaylistScreen(playlistId: String, onBack: () -> Unit) {
                             }
                             PlaylistMenu(
                                 editable = state.editable,
+                                smart = app.musikbox.data.SmartRules.isSmart(playlistId),
                                 onAddAll = { addAll = true },
                                 onRename = { renaming = true },
                                 onDelete = { confirmDelete = true },
+                                onEditRules = { onEditRules(playlistId) },
                             )
                             Spacer(Modifier.weight(1f))
                             IconButton(onClick = { searching = !searching; if (!searching) query = "" }, enabled = state.tracks.isNotEmpty()) {
@@ -441,7 +443,7 @@ private fun DownloadPill(state: PlaylistUiState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PlaylistMenu(editable: Boolean, onAddAll: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun PlaylistMenu(editable: Boolean, smart: Boolean, onAddAll: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onEditRules: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -457,6 +459,10 @@ private fun PlaylistMenu(editable: Boolean, onAddAll: () -> Unit, onRename: () -
             if (editable) {
                 MenuItem("Rename", Icons.Rounded.Edit) { open = false; onRename() }
                 MenuItem("Delete playlist", Icons.Rounded.DeleteOutline) { open = false; onDelete() }
+            }
+            if (smart) {
+                MenuItem("Edit rules", Icons.Rounded.Edit) { open = false; onEditRules() }
+                MenuItem("Delete smart playlist", Icons.Rounded.DeleteOutline) { open = false; onDelete() }
             }
         }
     }

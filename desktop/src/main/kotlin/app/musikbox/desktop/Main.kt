@@ -1,5 +1,7 @@
 package app.musikbox.desktop
 
+import kotlinx.coroutines.flow.first
+
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.nativeKeyCode
@@ -43,7 +45,13 @@ import okio.Path.Companion.toOkioPath
 import org.jetbrains.skia.Image
 import java.awt.Dimension
 
-fun main() {
+fun main(args: Array<String>) {
+    // From the launcher's "Shuffle the tracks pool": a musikbox already running does it.
+    val shufflePool = "--shuffle-pool" in args
+    if (shufflePool && !AppPaths.isWindows &&
+        app.musikbox.desktop.player.Mpris.tellRunning(app.musikbox.desktop.player.POOL_SHUFFLE_URI)
+    ) return
+
     // Sharper text on HiDPI X11/XWayland and a proper WM_CLASS for the taskbar/.desktop match.
     System.setProperty("awt.useSystemAAFontSettings", "lcd")
     System.setProperty("sun.java2d.uiScale.enabled", "true")
@@ -126,8 +134,15 @@ fun main() {
             DisposableEffect(window) {
                 val focus = object : java.awt.event.WindowAdapter() {
                     override fun windowGainedFocus(e: java.awt.event.WindowEvent?) {
+                        container.windowFocused = true
+                        System.err.println("[dbg] focus gained")
                         window.repaint()
                         container.onForeground()
+                    }
+
+                    override fun windowLostFocus(e: java.awt.event.WindowEvent?) {
+                        container.windowFocused = false
+                        System.err.println("[dbg] focus lost")
                     }
                 }
                 window.addWindowFocusListener(focus)
@@ -144,7 +159,14 @@ fun main() {
                     },
                     onQuit = ::quit,
                 )
+                // Started to shuffle the pool: once it's known (signed in, library read), for a minute at most.
+                if (shufflePool) {
+                    kotlinx.coroutines.withTimeoutOrNull(60_000) { container.library.poolSongs.first { it.isNotEmpty() } }
+                        ?.let { container.pool.playShuffled(container.player) }
+                }
             }
+            // A click on a "new songs" notification opens the pool.
+            LaunchedEffect(Unit) { container.pool.openRequests.collect { nav.go(app.musikbox.desktop.ui.Screen.Pool) } }
             val locked by container.screenLock.locked.collectAsState()
             LaunchedEffect(locked) { if (!locked) window.repaint() }
             CompositionLocalProvider(LocalMotion provides (!locked && !windowState.isMinimized)) {
