@@ -83,7 +83,6 @@ class PoolFeed(
                 if (creds == null) return@collectLatest
                 events.follow { mark ->
                     // The first event as the stream opens says whether anything came while away.
-                    System.err.println("[dbg] mark ${mark.mark} saved ${settings.current.poolMark}")
                     if (mark.mark != settings.current.poolMark) {
                         drops.refresh()
                         val before = poolSongsNow().map { it.id }.toSet()
@@ -92,7 +91,6 @@ class PoolFeed(
                             // Songs that weren't there and came after the last look: someone may want to know.
                             val seen = settings.current.poolSeenAt
                             val arrived = poolSongsNow().filter { it.id !in before && TracksPool.isNew(TracksPool.addedAt(it.created), seen) }
-                            System.err.println("[dbg] before ${before.size} after ${poolSongsNow().size} arrived ${arrived.map { it.title }} seen $seen cb ${onArrivals != null}")
                             if (before.isNotEmpty() && arrived.isNotEmpty()) onArrivals?.invoke(arrived)
                         }
                     }

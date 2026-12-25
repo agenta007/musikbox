@@ -135,14 +135,12 @@ fun main(args: Array<String>) {
                 val focus = object : java.awt.event.WindowAdapter() {
                     override fun windowGainedFocus(e: java.awt.event.WindowEvent?) {
                         container.windowFocused = true
-                        System.err.println("[dbg] focus gained")
                         window.repaint()
                         container.onForeground()
                     }
 
                     override fun windowLostFocus(e: java.awt.event.WindowEvent?) {
                         container.windowFocused = false
-                        System.err.println("[dbg] focus lost")
                     }
                 }
                 window.addWindowFocusListener(focus)

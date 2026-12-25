@@ -56,7 +56,7 @@ class Notifier {
             )
             shown[key] = id
             synchronized(clicks) { clicks[id.toLong()] = onClick }
-        }.onFailure { System.err.println("[dbg] notify failed: $it") }
+        }
     }
 
     fun stop() {

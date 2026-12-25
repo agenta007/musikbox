@@ -161,7 +161,6 @@ class DesktopContainer {
             screenLock.start()
             notifier.start()
             pool.onArrivals = { songs ->
-                System.err.println("[dbg] onArrivals ${songs.size} notify=${settings.current.notifyNewSongs} focused=$windowFocused")
                 if (settings.current.notifyNewSongs && !windowFocused) {
                     app.musikbox.data.TracksPool.arrivalNotice(songs.map { it.artist to it.title })?.let { (title, body) ->
                         notifier.show("pool", title, body) { scope.launch { onRaise(); pool.openRequests.emit(Unit) } }
