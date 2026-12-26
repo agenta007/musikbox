@@ -49,6 +49,9 @@ val LocalContainer = staticCompositionLocalOf<DesktopContainer> { error("No cont
 val LocalNav = staticCompositionLocalOf<Navigator> { error("No navigator") }
 val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }
 
+/** The app's window, for what it draws with (Compose's own LocalWindow is internal). */
+val LocalAppWindow = staticCompositionLocalOf<androidx.compose.ui.awt.ComposeWindow?> { null }
+
 /** False while nobody can see the window (minimized, screen locked): continuous animations stop requesting frames. */
 val LocalMotion = compositionLocalOf { true }
 

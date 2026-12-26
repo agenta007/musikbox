@@ -291,6 +291,7 @@ fun SettingsScreen() {
                     Switch(settings.pureBlack, { on -> c.settings.update { it.copy(pureBlack = on) } })
                 }
             }
+            item { RendererSetting(settings.renderer) { r -> c.settings.update { it.copy(renderer = r) } } }
 
             item { Section("Keyboard") }
             item { ShortcutSettings() }
@@ -317,6 +318,24 @@ fun SettingsScreen() {
             confirmSignOut = false
             c.scope.launch { c.signOut() }
         }
+    }
+}
+
+/** What the window is drawn with (see [app.musikbox.desktop.Renderer]). Applies on the next start. */
+@Composable
+private fun RendererSetting(chosen: String, onChoose: (String) -> Unit) {
+    val now = LocalAppWindow.current?.let { app.musikbox.desktop.Renderer.describe(it.renderApi) }
+    val options = app.musikbox.desktop.Renderer.offered
+    val selected = app.musikbox.desktop.Renderer.named(chosen)
+    val pending = selected != app.musikbox.desktop.Renderer.atStart
+    SettingRow(
+        "Drawing",
+        listOfNotNull(
+            now?.let { "Drawing with $it now" },
+            if (pending) "the change applies when musikbox starts again" else "switch if the window flickers or shows glitches",
+        ).joinToString(" · ").replaceFirstChar { it.uppercase() },
+    ) {
+        Choice(options.mapIndexed { i, r -> i to r.label }, options.indexOf(selected).coerceAtLeast(0)) { i -> onChoose(options[i].name) }
     }
 }
 

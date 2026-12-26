@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.musikbox.desktop.ui.AppUiState
+import app.musikbox.desktop.ui.LocalAppWindow
 import app.musikbox.desktop.ui.LocalMotion
 import app.musikbox.desktop.ui.MusikboxApp
 import app.musikbox.desktop.ui.Navigator
@@ -61,6 +62,8 @@ fun main(args: Array<String>) {
     }
 
     val container = DesktopContainer()
+    // Before any window exists: Compose picks what it draws with when the first one opens.
+    Renderer.apply(container.settings.current.renderer)
     val icon = Thread.currentThread().contextClassLoader.getResourceAsStream("musikbox.png")?.use {
         BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
     }
@@ -167,7 +170,7 @@ fun main(args: Array<String>) {
             LaunchedEffect(Unit) { container.pool.openRequests.collect { nav.go(app.musikbox.desktop.ui.Screen.Pool) } }
             val locked by container.screenLock.locked.collectAsState()
             LaunchedEffect(locked) { if (!locked) window.repaint() }
-            CompositionLocalProvider(LocalMotion provides (!locked && !windowState.isMinimized)) {
+            CompositionLocalProvider(LocalMotion provides (!locked && !windowState.isMinimized), LocalAppWindow provides window) {
                 MusikboxApp(container, nav, ui, snackbar)
             }
         }

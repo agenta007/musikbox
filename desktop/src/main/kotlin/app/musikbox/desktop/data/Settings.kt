@@ -43,6 +43,8 @@ data class DesktopSettings(
     /** Now Playing shows lyrics instead of the queue. */
     val showLyrics: Boolean = false,
     val pureBlack: Boolean = false,
+    /** What the window is drawn with ([app.musikbox.desktop.Renderer]); read once at start. */
+    val renderer: String = "Automatic",
     /** Listen for "play 3" (the saved playlist with that number). */
     val voiceCommands: Boolean = false,
     /** Voice commands switch on when the music pauses or stops (see [app.musikbox.voice.PauseListening]). */
