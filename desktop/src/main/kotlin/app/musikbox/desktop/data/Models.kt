@@ -46,7 +46,31 @@ data class Playlist(
     val trackIds: List<String> = emptyList(),
     /** Its songs' play counts on the server, summed when [trackIds] were last fetched; null = not yet. */
     val serverPlays: Long? = null,
+    /**
+     * Its songs' file sizes added up (the ones whose size is known) and how many those are,
+     * worked out when [trackIds] are stored ([withSize]); null = not yet.
+     */
+    val knownBytes: Long? = null,
+    val knownCount: Int = 0,
 )
+
+/** This playlist with its songs' sizes added up from [songs]. */
+fun Playlist.withSize(songs: Map<String, Song>): Playlist {
+    var bytes = 0L
+    var known = 0
+    for (id in trackIds) {
+        val size = songs[id]?.sizeBytes
+        if (size != null && size > 0) { bytes += size; known++ }
+    }
+    return copy(knownBytes = bytes, knownCount = known)
+}
+
+/**
+ * Its size as stored with its songs: null when no song's size is known; incomplete when some
+ * aren't, or when fewer songs than [Playlist.songCount] are fetched.
+ */
+val Playlist.storedSize: app.musikbox.data.SizeTotal?
+    get() = knownBytes?.takeIf { knownCount > 0 }?.let { app.musikbox.data.SizeTotal(it, knownCount == trackIds.size && trackIds.size >= songCount) }
 
 /** Local-only state Subsonic has no notion of. */
 @Serializable
@@ -70,7 +94,12 @@ data class LibraryData(
     val playlists: Map<String, Playlist> = emptyMap(),
     val songs: Map<String, Song> = emptyMap(),
     val prefs: Map<String, Prefs> = emptyMap(),
-)
+) {
+    /** Sizes for playlists stored before they were kept with them. */
+    fun withSizes(): LibraryData =
+        if (playlists.values.none { it.knownBytes == null && it.trackIds.isNotEmpty() }) this
+        else copy(playlists = playlists.mapValues { (_, p) -> if (p.knownBytes == null && p.trackIds.isNotEmpty()) p.withSize(songs) else p })
+}
 
 data class PlaylistItem(
     val playlist: Playlist,

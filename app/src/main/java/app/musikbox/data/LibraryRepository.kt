@@ -33,6 +33,12 @@ import app.musikbox.sync.CloudSync
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.Dispatchers
+import androidx.room.withTransaction
 
 sealed interface SyncState {
     data object Idle : SyncState
@@ -52,7 +58,7 @@ data class SearchResults(
  * for playlists whose `changed` stamp moved since the last sync.
  */
 class LibraryRepository(
-    db: MusikboxDatabase,
+    private val db: MusikboxDatabase,
     private val api: SubsonicClient,
     private val settings: SettingsStore,
     private val offline: OfflineManager,
@@ -69,8 +75,18 @@ class LibraryRepository(
     private fun poolOf(all: List<PlaylistItem>): PlaylistItem? =
         TracksPool.find(all.filter { it.id != LIKED_PLAYLIST_ID }, { it.id }, { it.playlist.name })
 
+    /** Where [all] is read and shared: not the app's scope, which is the main thread. */
+    private val derived = CoroutineScope(scope.coroutineContext + Dispatchers.Default)
+
+    /**
+     * Every playlist, liked list included, read once for the whole app: the lists below are
+     * cut from it. Each copy of the query re-ran on every library change, and a playlist
+     * opened while a sync wrote waited behind all of them.
+     */
+    private val all: SharedFlow<List<PlaylistItem>> = playlistDao.observeAll().shareIn(derived, SharingStarted.Eagerly, replay = 1)
+
     /** The tracks pool's playlist; null when the server has none. */
-    val pool: Flow<PlaylistItem?> = playlistDao.observeAll().map { poolOf(it) }.distinctUntilChanged()
+    val pool: Flow<PlaylistItem?> = all.map { poolOf(it) }.distinctUntilChanged()
 
     /** The pool's songs, in the server's order, without the ones dropped from it ([PoolDrops]). */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -81,11 +97,17 @@ class LibraryRepository(
         }
     }
 
-    /** Songs in a playlist of one's own or liked: kept, as far as sorting the pool goes ([PoolInbox]). */
-    val keptIds: Flow<Set<String>> = combine(playlistDao.observeAll(), trackDao.observeTrackRefs()) { all, refs ->
-        val pool = poolOf(all)?.id
-        val keeping = all.filter { PoolInbox.keeps(it.id, it.playlist.name, pool) }.mapTo(HashSet()) { it.id }
-        refs.filter { it.playlistId in keeping }.mapTo(HashSet()) { it.songId }
+    /**
+     * The pool's songs that are also in a playlist of one's own or liked: kept, as far as
+     * sorting the pool goes ([PoolInbox]). Asked of the database for the pool's songs only.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val keptIds: Flow<Set<String>> = all.map { list ->
+        val pool = poolOf(list)?.id ?: return@map null
+        pool to list.filterNot { PoolInbox.keeps(it.id, it.playlist.name, pool) }.map { it.id }
+    }.distinctUntilChanged().flatMapLatest { keeping ->
+        if (keeping == null) flowOf(emptySet())
+        else trackDao.observeAlsoElsewhere(keeping.first, keeping.second).map { it.toHashSet() }
     }.distinctUntilChanged()
 
     /** These songs, as known here or else asked of the server; ones it no longer has are left out. */
@@ -99,26 +121,45 @@ class LibraryRepository(
     }
 
     /** Every server playlist but the liked list and the tracks pool, which have places of their own ([liked], [pool]). */
-    val playlists: Flow<List<PlaylistItem>> = playlistDao.observeAll().map { all ->
-        val pool = poolOf(all)?.id
-        all.filter { it.id != LIKED_PLAYLIST_ID && it.id != pool }
-    }
-    val recent: Flow<List<PlaylistItem>> =
-        combine(playlistDao.observeRecent(13), pool) { recent, pool -> recent.filter { it.id != pool?.id }.take(12) }
-    /** Saved (bookmarked) playlists. */
-    val saved: Flow<List<PlaylistItem>> = playlistDao.observeFavorites().map { all -> all.filter { it.id != LIKED_PLAYLIST_ID } }
-    /** ⭐ starred songs as a playlist; null until the first sync. */
-    val liked: Flow<PlaylistItem?> = playlistDao.observe(LIKED_PLAYLIST_ID)
+    val playlists: Flow<List<PlaylistItem>> = all.map(::listed)
 
+    private fun listed(all: List<PlaylistItem>): List<PlaylistItem> {
+        val pool = poolOf(all)?.id
+        return all.filter { it.id != LIKED_PLAYLIST_ID && it.id != pool }
+    }
+
+    /** Which playlists there are (liked list and pool included); changes only when one comes or goes. */
+    val playlistIds: Flow<Set<String>> = all.map { list -> list.mapTo(HashSet()) { it.id } }.distinctUntilChanged()
+
+    /** The last 12 played, the pool aside. */
+    val recent: Flow<List<PlaylistItem>> = all.map { all ->
+        val pool = poolOf(all)?.id
+        all.filter { it.lastPlayedAt != null && it.id != pool }.sortedByDescending { it.lastPlayedAt }.take(12)
+    }.distinctUntilChanged()
+    /** Saved (bookmarked) playlists, the last saved first. */
+    val saved: Flow<List<PlaylistItem>> = all.map { all ->
+        all.filter { it.isFavorite && it.id != LIKED_PLAYLIST_ID }.sortedByDescending { it.favoritedAt }
+    }.distinctUntilChanged()
+    /** ⭐ starred songs as a playlist; null until the first sync. */
+    val liked: Flow<PlaylistItem?> = all.map { all -> all.firstOrNull { it.id == LIKED_PLAYLIST_ID } }.distinctUntilChanged()
+
+    /**
+     * Every playlist's songs, for download progress: one query however many screens show it, read
+     * again at most once a second (a sync changes the library many times a second; the last
+     * change is always read).
+     */
     val trackRefs: Flow<List<TrackRef>> = trackDao.observeTrackRefs()
+        .transform { emit(it); kotlinx.coroutines.delay(1_000) }
+        .shareIn(derived, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /** Everything kept on the device: chosen playlists plus whatever the download rules cover. */
     val downloadList: Flow<List<PlaylistItem>> =
-        combine(playlistDao.observeAll(), settings.settings.map { it.downloadRules }.distinctUntilChanged()) { all, rules ->
+        combine(all, settings.settings.map { it.downloadRules }.distinctUntilChanged()) { all, rules ->
             all.filter { inDownloadList(it.id, it.offline, it.isFavorite, rules) }
         }
 
-    fun playlist(id: String): Flow<PlaylistItem?> = playlistDao.observe(id)
+    /** From the shared list: shown at once when the app has read it already. */
+    fun playlist(id: String): Flow<PlaylistItem?> = all.map { all -> all.firstOrNull { it.id == id } }.distinctUntilChanged()
     fun tracks(id: String): Flow<List<PlaylistTrack>> = trackDao.observeTracks(id)
     fun song(id: String): Flow<SongEntity?> = trackDao.observeSong(id)
     suspend fun tracksNow(id: String): List<PlaylistTrack> = trackDao.getTracks(id)
@@ -138,10 +179,11 @@ class LibraryRepository(
             val remote = api.getPlaylists().filterNot { CloudSync.isSyncPlaylist(it, me) }
             val existing = playlistDao.getAll().associateBy { it.id }
             val stale = (existing.keys - remote.map { it.id }.toSet() - LIKED_PLAYLIST_ID).toList()
-            if (stale.isNotEmpty()) {
+            if (stale.isNotEmpty()) db.withTransaction {
                 playlistDao.delete(stale)
                 trackDao.clearTracksFor(stale)
                 playlistDao.deletePrefs(stale)
+                playlistDao.deleteSizes(stale)
             }
             val entities = remote.map { dto ->
                 val old = existing[dto.id]
@@ -191,16 +233,19 @@ class LibraryRepository(
             .onFailure { log.w("Pool sync failed — ${it.message ?: it.javaClass.simpleName}") }
     }
 
+    /** Fetches [playlistId]'s songs and stores them in one write, so what shows it is redone once. */
     private suspend fun syncTracks(playlistId: String) {
         val dto = api.getPlaylist(playlistId)
         val songs = dto.entry.filterNot { it.isDir }.map { it.toEntity() }
-        trackDao.replaceTracks(playlistId, songs)
         // Some servers report a stale or zero playlist duration; the track sum is authoritative.
         val plays = dto.entry.filterNot { it.isDir }.sumOf { it.playCount }
         val entity = dto.toEntity(tracksSyncedChanged = dto.changed ?: "", serverPlays = plays)
-        playlistDao.upsert(listOf(entity.copy(durationSec = maxOf(entity.durationSec, songs.sumOf { it.durationSec.toLong() }))))
-        // The server's counts now include what was played from it here.
-        playlistDao.getPrefs(playlistId)?.takeIf { it.localPlays != 0 }?.let { playlistDao.upsertPrefs(it.copy(localPlays = 0)) }
+        db.withTransaction {
+            trackDao.replaceTracks(playlistId, songs)
+            playlistDao.upsert(listOf(entity.copy(durationSec = maxOf(entity.durationSec, songs.sumOf { it.durationSec.toLong() }))))
+            // The server's counts now include what was played from it here.
+            playlistDao.getPrefs(playlistId)?.takeIf { it.localPlays != 0 }?.let { playlistDao.upsertPrefs(it.copy(localPlays = 0)) }
+        }
     }
 
     /** Liked list = the server's ⭐ songs, newest first. Cheap: one request. */
@@ -208,10 +253,12 @@ class LibraryRepository(
         val starred = api.getStarred2().song.filterNot { it.isDir }
         val songs = starred.sortedByDescending { it.starred ?: "" }.map { it.toEntity() }
         val before = trackDao.getTracks(LIKED_PLAYLIST_ID).map { it.song.id }
-        trackDao.replaceLiked(LIKED_PLAYLIST_ID, songs)
-        upsertLikedEntity(songs, serverPlays = starred.sumOf { it.playCount })
-        // The server's counts now include what was played from it here.
-        playlistDao.getPrefs(LIKED_PLAYLIST_ID)?.takeIf { it.localPlays != 0 }?.let { playlistDao.upsertPrefs(it.copy(localPlays = 0)) }
+        db.withTransaction {
+            trackDao.replaceLiked(LIKED_PLAYLIST_ID, songs)
+            upsertLikedEntity(songs, serverPlays = starred.sumOf { it.playCount })
+            // The server's counts now include what was played from it here.
+            playlistDao.getPrefs(LIKED_PLAYLIST_ID)?.takeIf { it.localPlays != 0 }?.let { playlistDao.upsertPrefs(it.copy(localPlays = 0)) }
+        }
         if (songs.map { it.id } != before && inDownloadList(LIKED_PLAYLIST_ID, prefs(LIKED_PLAYLIST_ID).offline, false, settings.current.downloadRules)) {
             reconcileDownloads("liked songs changed")
         }
@@ -349,7 +396,8 @@ class LibraryRepository(
 
     /** Saved playlists numbered by plays: the most played is 1. How many numbers changed. */
     suspend fun numberByPlays(): Int = numbersMutex.withLock {
-        val plays = playlists.first().associate { it.id to it.plays }
+        // Read afresh: the play just counted may not have reached the shared list yet.
+        val plays = listed(playlistDao.getAllItems()).associate { it.id to it.plays }
         val changes = PlaylistNumbers.byPlays(syncRecords(), plays, System.currentTimeMillis())
         if (changes.isNotEmpty()) applyNumbers(changes)
         changes.size
@@ -446,12 +494,16 @@ class LibraryRepository(
         val likedBefore = trackDao.getTracks(LIKED_PLAYLIST_ID).map { it.song }
         fun likedWith(starred: Boolean) =
             if (starred) listOf(song.copy(starred = true)) + likedBefore.filter { it.id != song.id } else likedBefore.filter { it.id != song.id }
-        trackDao.setStarred(song.id, target)
-        likedWith(target).let { trackDao.replaceTracks(LIKED_PLAYLIST_ID, it); upsertLikedEntity(it) }
+        db.withTransaction {
+            trackDao.setStarred(song.id, target)
+            likedWith(target).let { trackDao.replaceTracks(LIKED_PLAYLIST_ID, it); upsertLikedEntity(it) }
+        }
         return runCatching { if (target) api.star(song.id) else api.unstar(song.id) }
             .onFailure {
-                trackDao.setStarred(song.id, !target)
-                trackDao.replaceTracks(LIKED_PLAYLIST_ID, likedBefore); upsertLikedEntity(likedBefore)
+                db.withTransaction {
+                    trackDao.setStarred(song.id, !target)
+                    trackDao.replaceTracks(LIKED_PLAYLIST_ID, likedBefore); upsertLikedEntity(likedBefore)
+                }
             }
             .onSuccess {
                 if (inDownloadList(LIKED_PLAYLIST_ID, prefs(LIKED_PLAYLIST_ID).offline, false, settings.current.downloadRules)) {
@@ -495,9 +547,12 @@ class LibraryRepository(
     suspend fun deletePlaylist(playlistId: String): Result<Unit> = runCatching {
         setOffline(playlistId, false)
         api.deletePlaylist(playlistId)
-        playlistDao.delete(listOf(playlistId))
-        trackDao.clearTracks(playlistId)
-        playlistDao.deletePrefs(listOf(playlistId))
+        db.withTransaction {
+            playlistDao.delete(listOf(playlistId))
+            trackDao.clearTracks(playlistId)
+            playlistDao.deletePrefs(listOf(playlistId))
+            playlistDao.deleteSizes(listOf(playlistId))
+        }
     }
 
     fun coverUrl(coverArt: String?, size: Int = 600) = api.coverArtUrl(coverArt, size)

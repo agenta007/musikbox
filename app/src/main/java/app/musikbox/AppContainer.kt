@@ -260,9 +260,10 @@ class AppContainer(context: Context) {
         offline.onSongsQueued = { songs -> scope.launch { songs.forEach { lyrics.prefetch(it.lyricsQuery()) } } }
         // Any local favourite / play / download-list change is pushed to the other devices.
         scope.launch { library.prefsChanges.drop(1).collect { sync.requestSync(); cloud.requestSync() } }
-        // Every saved playlist gets a number for voice commands, whichever device saved it.
+        // Every saved playlist gets a number for voice commands, whichever device saved it. Only
+        // saving and playlists coming or going matter, not every write to the library.
         scope.launch {
-            kotlinx.coroutines.flow.combine(library.prefsChanges, library.playlists) { _, _ -> }.collect { library.fixNumbers() }
+            kotlinx.coroutines.flow.combine(library.prefsChanges, library.playlistIds) { _, _ -> }.collect { library.fixNumbers() }
         }
         // Auto-restart on every launch: re-queue anything in the download list that is missing or failed.
         scope.launch {

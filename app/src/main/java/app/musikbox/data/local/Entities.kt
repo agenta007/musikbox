@@ -80,9 +80,21 @@ data class PlaylistTrackEntity(
     val songId: String,
 )
 
+/**
+ * A playlist's songs' file sizes added up (only songs whose size is known) and how many those
+ * are. Stored with its tracks: adding them up for every playlist on every read was slow.
+ */
+@Entity(tableName = "playlist_sizes")
+data class PlaylistSizeEntity(
+    @PrimaryKey val playlistId: String,
+    val knownBytes: Long,
+    val knownCount: Int,
+)
+
 data class PlaylistItem(
     @Embedded val playlist: PlaylistEntity,
     val isFavorite: Boolean,
+    val favoritedAt: Long? = null,
     val lastPlayedAt: Long?,
     val offline: Boolean,
     val localPlays: Int = 0,

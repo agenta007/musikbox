@@ -8,14 +8,16 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [PlaylistEntity::class, PlaylistPrefs::class, SongEntity::class, PlaylistTrackEntity::class],
-    version = 5,
+    entities = [PlaylistEntity::class, PlaylistPrefs::class, SongEntity::class, PlaylistTrackEntity::class, PlaylistSizeEntity::class],
+    version = 6,
     exportSchema = true,
 )
 abstract class MusikboxDatabase : RoomDatabase() {
     // v2: per-field change stamps on playlist prefs, for device sync. Keeps favourites & download list.
     // v3: play counts for sorting by "Most played".
     // v4: saved playlists' numbers for voice commands.
+    // v5: songs' dates for the tracks pool.
+    // v6: playlists' sizes kept instead of added up on every read.
     abstract fun playlistDao(): PlaylistDao
     abstract fun trackDao(): TrackDao
 
@@ -23,7 +25,7 @@ abstract class MusikboxDatabase : RoomDatabase() {
         fun build(context: Context): MusikboxDatabase =
             Room.databaseBuilder(context, MusikboxDatabase::class.java, "musikbox.db")
                 // Everything except playlist prefs is a mirror of the server; safe to rebuild.
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigration()
                 .build()
     }
@@ -56,5 +58,20 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
 val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE songs ADD COLUMN created TEXT")
+    }
+}
+
+/** Every playlist's size, added up once from the songs already stored; kept up to date from then on. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `playlist_sizes` (`playlistId` TEXT NOT NULL, `knownBytes` INTEGER NOT NULL, " +
+                "`knownCount` INTEGER NOT NULL, PRIMARY KEY(`playlistId`))",
+        )
+        db.execSQL(
+            "INSERT INTO playlist_sizes (playlistId, knownBytes, knownCount) " +
+                "SELECT t.playlistId, SUM(s.sizeBytes), COUNT(*) FROM playlist_tracks t " +
+                "INNER JOIN songs s ON s.id = t.songId WHERE s.sizeBytes > 0 GROUP BY t.playlistId",
+        )
     }
 }

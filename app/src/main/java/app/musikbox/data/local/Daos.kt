@@ -8,28 +8,16 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 private const val PLAYLIST_SELECT =
-    "SELECT p.*, IFNULL(pr.isFavorite, 0) AS isFavorite, pr.lastPlayedAt AS lastPlayedAt, " +
+    "SELECT p.*, IFNULL(pr.isFavorite, 0) AS isFavorite, pr.favoritedAt AS favoritedAt, pr.lastPlayedAt AS lastPlayedAt, " +
         "IFNULL(pr.offline, 0) AS offline, IFNULL(pr.localPlays, 0) AS localPlays, IFNULL(pr.number, 0) AS numberRaw, " +
         "IFNULL(sz.knownBytes, 0) AS sizeKnownBytes, IFNULL(sz.knownCount, 0) AS sizeKnownCount " +
         "FROM playlists p LEFT JOIN playlist_prefs pr ON pr.playlistId = p.id " +
-        // Its songs' file sizes added up, and how many songs had one.
-        "LEFT JOIN (SELECT t.playlistId AS sizePlaylistId, SUM(s.sizeBytes) AS knownBytes, COUNT(*) AS knownCount " +
-        "FROM playlist_tracks t JOIN songs s ON s.id = t.songId WHERE s.sizeBytes > 0 GROUP BY t.playlistId) sz " +
-        "ON sz.sizePlaylistId = p.id"
+        "LEFT JOIN playlist_sizes sz ON sz.playlistId = p.id"
 
 @Dao
 interface PlaylistDao {
     @Query("$PLAYLIST_SELECT ORDER BY p.name COLLATE NOCASE")
     fun observeAll(): Flow<List<PlaylistItem>>
-
-    @Query("$PLAYLIST_SELECT WHERE pr.lastPlayedAt IS NOT NULL ORDER BY pr.lastPlayedAt DESC LIMIT :limit")
-    fun observeRecent(limit: Int): Flow<List<PlaylistItem>>
-
-    @Query("$PLAYLIST_SELECT WHERE pr.isFavorite = 1 ORDER BY pr.favoritedAt DESC")
-    fun observeFavorites(): Flow<List<PlaylistItem>>
-
-    @Query("$PLAYLIST_SELECT WHERE p.id = :id")
-    fun observe(id: String): Flow<PlaylistItem?>
 
     @Query("$PLAYLIST_SELECT WHERE p.name LIKE '%' || :q || '%' ORDER BY p.name COLLATE NOCASE LIMIT 20")
     suspend fun search(q: String): List<PlaylistItem>
@@ -57,6 +45,9 @@ interface PlaylistDao {
 
     @Query("DELETE FROM playlist_prefs WHERE playlistId IN (:ids)")
     suspend fun deletePrefs(ids: List<String>)
+
+    @Query("DELETE FROM playlist_sizes WHERE playlistId IN (:ids)")
+    suspend fun deleteSizes(ids: List<String>)
 
     @Query("SELECT playlistId FROM playlist_prefs WHERE offline = 1")
     suspend fun offlineIds(): List<String>
@@ -104,6 +95,16 @@ abstract class TrackDao {
     )
     abstract fun observeTrackRefs(): Flow<List<TrackRef>>
 
+    /**
+     * Which of the pool's songs are also in another playlist, other than the [excluded] ones
+     * (the pool itself, smart playlists). Only the pool's songs: not every playlist's.
+     */
+    @Query(
+        "SELECT DISTINCT k.songId FROM playlist_tracks p INNER JOIN playlist_tracks k ON k.songId = p.songId " +
+            "WHERE p.playlistId = :poolId AND k.playlistId NOT IN (:excluded)",
+    )
+    abstract fun observeAlsoElsewhere(poolId: String, excluded: List<String>): Flow<List<String>>
+
     @Query(
         "SELECT * FROM songs WHERE title LIKE '%' || :q || '%' OR artist LIKE '%' || :q || '%' " +
             "OR album LIKE '%' || :q || '%' ORDER BY title COLLATE NOCASE LIMIT 60",
@@ -138,10 +139,19 @@ abstract class TrackDao {
     @Query("DELETE FROM songs WHERE id NOT IN (SELECT songId FROM playlist_tracks)")
     abstract suspend fun pruneOrphanSongs()
 
+    /** Its songs' sizes added up again (see [PlaylistSizeEntity]). */
+    @Query(
+        "INSERT OR REPLACE INTO playlist_sizes (playlistId, knownBytes, knownCount) " +
+            "SELECT :playlistId, IFNULL(SUM(s.sizeBytes), 0), COUNT(*) FROM playlist_tracks t " +
+            "INNER JOIN songs s ON s.id = t.songId WHERE t.playlistId = :playlistId AND s.sizeBytes > 0",
+    )
+    abstract suspend fun refreshSize(playlistId: String)
+
     @Transaction
     open suspend fun replaceTracks(playlistId: String, songs: List<SongEntity>) {
         upsertSongs(songs.distinctBy { it.id })
         clearTracks(playlistId)
         insertTracks(songs.mapIndexed { i, s -> PlaylistTrackEntity(playlistId, i, s.id) })
+        refreshSize(playlistId)
     }
 }

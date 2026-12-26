@@ -55,7 +55,7 @@ class Library(
     private val scope: CoroutineScope,
 ) {
     private val store = JsonFile(AppPaths.libraryFile, LibraryData.serializer())
-    private val data = MutableStateFlow(store.load() ?: LibraryData())
+    private val data = MutableStateFlow(store.load()?.withSizes() ?: LibraryData())
 
     /**
      * Where the lists below are worked out: not the app's scope, which is the UI thread. Each
@@ -71,10 +71,8 @@ class Library(
     private fun LibraryData.items() =
         playlists.values.map { item(it) }.sortedBy { it.name.lowercase() }
 
-    private fun LibraryData.item(p: Playlist) = PlaylistItem(
-        p, prefs[p.id] ?: Prefs(),
-        app.musikbox.data.playlistSize(p.trackIds.map { songs[it]?.sizeBytes }, p.songCount),
-    )
+    /** Sizes come stored with the playlist: adding up every playlist's songs on each change was slow. */
+    private fun LibraryData.item(p: Playlist) = PlaylistItem(p, prefs[p.id] ?: Prefs(), p.storedSize)
 
     /** Every playlist including the liked list (internal; UI uses [playlists] / [liked]). */
     private val allItems: StateFlow<List<PlaylistItem>> =
@@ -112,12 +110,19 @@ class Library(
         .stateIn(derived, SharingStarted.Eagerly, data.value.poolSongs(settings.current.poolDropped))
 
     private fun LibraryData.keptIds(): Set<String> {
-        val pool = poolId()
-        return playlists.values.filter { PoolInbox.keeps(it.id, it.name, pool) }.flatMapTo(HashSet()) { it.trackIds }
+        val pool = poolId() ?: return emptySet()
+        val inPool = playlists[pool]?.trackIds?.toHashSet() ?: return emptySet()
+        val kept = HashSet<String>()
+        for (p in playlists.values) if (PoolInbox.keeps(p.id, p.name, pool)) p.trackIds.filterTo(kept) { it in inPool }
+        return kept
     }
 
-    /** Songs in a playlist of one's own or liked: kept, as far as sorting the pool goes ([PoolInbox]). */
+    /**
+     * The pool's songs that are also in a playlist of one's own or liked: kept, as far as
+     * sorting the pool goes ([PoolInbox]). Worked out again only when playlists change.
+     */
     val keptIds: StateFlow<Set<String>> = data
+        .distinctUntilChanged { a, b -> a.playlists === b.playlists }
         .map { it.keptIds() }
         .distinctUntilChanged()
         .stateIn(derived, SharingStarted.Eagerly, data.value.keptIds())
@@ -143,8 +148,9 @@ class Library(
     fun tracksNow(id: String): List<Song> = data.value.tracksOf(id)
     fun song(id: String): Flow<Song?> = data.map { it.songs[id] }.distinctUntilChanged()
 
-    /** (playlistId → its songs) for computing download progress. */
+    /** (playlistId → its songs) for computing download progress; not redone when only prefs change. */
     val allTracks: StateFlow<Map<String, List<Song>>> = data
+        .distinctUntilChanged { a, b -> a.playlists === b.playlists && a.songs === b.songs }
         .map { d -> d.playlists.keys.associateWith { d.tracksOf(it) } }
         .stateIn(derived, SharingStarted.Eagerly, emptyMap())
 
@@ -175,6 +181,7 @@ class Library(
                 val merged = remote.associate { dto ->
                     val old = kept[dto.id]
                     val fresh = dto.toPlaylist(old?.tracksSyncedChanged, old?.trackIds.orEmpty(), old?.serverPlays)
+                        .copy(knownBytes = old?.knownBytes, knownCount = old?.knownCount ?: 0)
                     // Keep the track-sum duration while the playlist is unchanged on the server.
                     dto.id to if (old != null && old.changed == fresh.changed) {
                         fresh.copy(durationSec = maxOf(fresh.durationSec, old.durationSec))
@@ -218,9 +225,10 @@ class Library(
         mutate { d ->
             // The server's counts now include what was played from it here.
             val prefs = d.prefs[playlistId]?.takeIf { it.localPlays != 0 }?.let { d.prefs + (playlistId to it.copy(localPlays = 0)) } ?: d.prefs
+            val allSongs = d.songs + songs.associateBy { it.id }
             d.copy(
-                playlists = d.playlists + (playlistId to playlist.copy(durationSec = maxOf(playlist.durationSec, total))),
-                songs = d.songs + songs.associateBy { it.id },
+                playlists = d.playlists + (playlistId to playlist.copy(durationSec = maxOf(playlist.durationSec, total)).withSize(allSongs)),
+                songs = allSongs,
                 prefs = prefs,
             )
         }
@@ -244,14 +252,15 @@ class Library(
         val prefs = if (serverPlays == null) d.prefs
             else d.prefs[LIKED_PLAYLIST_ID]?.takeIf { it.localPlays != 0 }?.let { d.prefs + (LIKED_PLAYLIST_ID to it.copy(localPlays = 0)) } ?: d.prefs
         val unstarred = d.songs.mapValues { (id, s) -> if (s.starred && id !in ids) s.copy(starred = false) else s }
+        val allSongs = unstarred + songs.associateBy { it.id }
         d.copy(
-            songs = unstarred + songs.associateBy { it.id },
+            songs = allSongs,
             playlists = d.playlists + (LIKED_PLAYLIST_ID to Playlist(
                 id = LIKED_PLAYLIST_ID, name = LIKED_PLAYLIST_NAME, songCount = songs.size,
                 durationSec = songs.sumOf { it.durationSec.toLong() }, coverArt = songs.firstOrNull()?.coverArt,
                 tracksSyncedChanged = "", trackIds = songs.map { it.id },
                 serverPlays = serverPlays ?: d.playlists[LIKED_PLAYLIST_ID]?.serverPlays,
-            )),
+            ).withSize(allSongs)),
             prefs = prefs,
         )
     }
